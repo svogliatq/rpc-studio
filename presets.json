@@ -1,0 +1,80 @@
+{
+  "Chill": {
+    "app_name": "Chill Session",
+    "details": "Ascoltando musica lo-fi",
+    "state": "In relax • {time}",
+    "large_image": "chill_cover",
+    "large_text": "Chill Vibes",
+    "small_image": "status_online",
+    "small_text": "Online da {uptime}",
+    "timer_mode": "elapsed",
+    "countdown_minutes": 30,
+    "buttons": [
+      {
+        "label": "Playlist Lo-Fi",
+        "url": "https://open.spotify.com"
+      },
+      {
+        "label": "",
+        "url": ""
+      }
+    ]
+  },
+  "Night Mode": {
+    "app_name": "Night Owl",
+    "details": "Sessione notturna 🌙",
+    "state": "{day} • {time}",
+    "large_image": "night_cover",
+    "large_text": "Modalità Notte",
+    "small_image": "moon_icon",
+    "small_text": "Attivo da {uptime}",
+    "timer_mode": "elapsed",
+    "countdown_minutes": 60,
+    "buttons": [
+      {
+        "label": "GitHub",
+        "url": "https://github.com"
+      },
+      {
+        "label": "",
+        "url": ""
+      }
+    ]
+  },
+  "AFK": {
+    "app_name": "Away From Keyboard",
+    "details": "Momentaneamente assente",
+    "state": "Torno tra poco • {time}",
+    "large_image": "afk_cover",
+    "large_text": "AFK",
+    "small_image": "status_idle",
+    "small_text": "In pausa",
+    "timer_mode": "countdown",
+    "countdown_minutes": 15,
+    "buttons": []
+  },
+  "Custom": {
+    "app_name": "Custom Activity",
+    "details": "Personalizza questo testo",
+    "state": "Oggi è {day} ({time})",
+    "large_image": "custom_cover",
+    "large_text": "Custom RPC",
+    "small_image": "status_online",
+    "small_text": "Uptime: {uptime}",
+    "timer_mode": "none",
+    "countdown_minutes": 30,
+    "buttons": []
+  },
+  "Overthinking Angel": {
+    "large_text": "Overthinking",
+    "countdown_minutes": 30,
+    "timer_mode": "elapsed",
+    "app_name": "ε don't disturb 3",
+    "small_text": "",
+    "large_image": "angel_overthinking",
+    "small_image": "",
+    "details": "‿   overthinking   ♡",
+    "state": "",
+    "buttons": []
+  }
+}

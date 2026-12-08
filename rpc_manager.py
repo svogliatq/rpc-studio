@@ -1,0 +1,425 @@
+import asyncio
+import json
+import struct
+import threading
+import time
+from datetime import datetime
+from typing import Any, Dict, List, Optional
+
+from pypresence import Presence
+from pypresence.exceptions import DiscordError, DiscordNotFound, InvalidID, InvalidPipe, PyPresenceException
+from pypresence.utils import get_ipc_path
+
+
+class CustomPresence(Presence):
+    """Estende pypresence.Presence per catturare i dati utente dall'handshake IPC locale."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self.handshake_user: Optional[Dict[str, Any]] = None
+
+    async def handshake(self) -> None:
+        ipc_path = get_ipc_path(self.pipe)
+        if not ipc_path:
+            raise DiscordNotFound
+
+        await self.create_reader_writer(ipc_path)
+        self.send_data(0, {"v": 1, "client_id": self.client_id})
+        preamble = await self.sock_reader.read(8)
+        if len(preamble) < 8:
+            raise InvalidPipe
+        _code, length = struct.unpack("<ii", preamble)
+        data = json.loads(await self.sock_reader.read(length))
+        if "code" in data:
+            if data.get("message") == "Invalid Client ID":
+                raise InvalidID
+            raise DiscordError(data["code"], data.get("message", "Discord IPC Error"))
+        if isinstance(data, dict):
+            user = data.get("data", {}).get("user")
+            if isinstance(user, dict):
+                self.handshake_user = user
+        if self._events_on:
+            self.sock_reader.feed_data = self.on_event
+
+ITALIAN_DAYS = [
+    "Lunedì",
+    "Martedì",
+    "Mercoledì",
+    "Giovedì",
+    "Venerdì",
+    "Sabato",
+    "Domenica",
+]
+
+
+def format_uptime(seconds: float) -> str:
+    """Formatta i secondi di attività in forma leggibile (es. 2g 04h 15m, 1h 23m o 45m 12s)."""
+    total = max(0, int(seconds))
+    days, rem_days = divmod(total, 86400)
+    hours, remainder = divmod(rem_days, 3600)
+    minutes, secs = divmod(remainder, 60)
+    if days > 0:
+        return f"{days}g {hours:02d}h {minutes:02d}m"
+    if hours > 0:
+        return f"{hours}h {minutes:02d}m"
+    if minutes > 0:
+        return f"{minutes}m {secs:02d}s"
+    return f"{secs}s"
+
+
+def render_dynamic_text(text: str, app_start_time: float) -> str:
+    """Sostituisce {time}, {uptime} e {day} nel testo."""
+    if not text:
+        return ""
+    now = datetime.now()
+    replacements = {
+        "{time}": now.strftime("%H:%M"),
+        "{uptime}": format_uptime(time.time() - app_start_time),
+        "{day}": ITALIAN_DAYS[now.weekday()],
+    }
+    rendered = text
+    for token, value in replacements.items():
+        rendered = rendered.replace(token, value)
+    return rendered
+
+
+def has_dynamic_variables(activity: Dict[str, Any]) -> bool:
+    """Verifica se l'attività contiene variabili dinamiche da aggiornare periodicamente."""
+    tokens = ("{time}", "{uptime}", "{day}")
+    fields = ("details", "state", "large_text", "small_text")
+    return any(
+        any(tok in str(activity.get(field, "")) for tok in tokens)
+        for field in fields
+    )
+
+
+class RPCManager:
+    """Gestisce la connessione ufficiale Discord RPC con riconnessione automatica."""
+
+    def __init__(self, initial_config: Dict[str, Any]) -> None:
+        self._lock = threading.RLock()
+        self._stop_event = threading.Event()
+        self._wake_event = threading.Event()
+
+        self.app_start_time = time.time()
+        self.client_id: str = str(initial_config.get("client_id", "")).strip()
+        self.auto_connect: bool = bool(initial_config.get("auto_connect", True))
+        self.persistent_timer: bool = bool(initial_config.get("persistent_timer", True))
+        self.activity: Dict[str, Any] = dict(initial_config.get("activity", {}))
+
+        self.paused: bool = False
+        self.connected: bool = False
+        self.status_message: str = "In attesa di configurazione"
+        self.last_error: Optional[str] = None
+        self.last_update_ts: float = 0.0
+        self.discord_user: Optional[Dict[str, Any]] = None
+
+        saved_start = initial_config.get("start_timestamp")
+        if self.persistent_timer and isinstance(saved_start, (int, float)) and saved_start > 0:
+            self._timer_start_ts: int = int(saved_start)
+        else:
+            self._timer_start_ts = int(time.time())
+
+        minutes = int(self.activity.get("countdown_minutes") or 30)
+        self._timer_end_ts: int = int(time.time()) + max(1, minutes) * 60
+
+        self._rpc: Optional[Presence] = None
+        self._connected_client_id: str = ""
+        self._needs_update: bool = False
+        self._needs_reconnect: bool = False
+
+        self._worker = threading.Thread(target=self._run_loop, name="DiscordRPCWorker", daemon=True)
+        self._worker.start()
+
+    def _reset_timer_locked(self, activity: Dict[str, Any]) -> None:
+        now = int(time.time())
+        self._timer_start_ts = now
+        minutes = int(activity.get("countdown_minutes") or 30)
+        self._timer_end_ts = now + max(1, minutes) * 60
+
+    def _get_uptime_origin_locked(self) -> float:
+        return float(self._timer_start_ts) if self.persistent_timer else self.app_start_time
+
+    def get_status(self) -> Dict[str, Any]:
+        with self._lock:
+            return {
+                "connected": self.connected,
+                "paused": self.paused,
+                "client_id": self.client_id,
+                "status_message": self.status_message,
+                "last_error": self.last_error,
+                "persistent_timer": self.persistent_timer,
+                "discord_user": self.discord_user,
+                "app_uptime": format_uptime(time.time() - self._get_uptime_origin_locked()),
+                "timer_start_ts": self._timer_start_ts,
+                "timer_end_ts": self._timer_end_ts,
+            }
+
+    def render_preview(self, activity: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Restituisce l'attività con le variabili dinamiche già risolte per l'anteprima UI."""
+        with self._lock:
+            src = dict(activity if activity is not None else self.activity)
+            uptime_origin = self._get_uptime_origin_locked()
+            buttons = []
+            for btn in src.get("buttons", [])[:2]:
+                label = str(btn.get("label", "")).strip()
+                url = str(btn.get("url", "")).strip()
+                if label and url.startswith(("http://", "https://")):
+                    buttons.append({"label": label[:32], "url": url})
+
+            return {
+                "app_name": str(src.get("app_name", "")).strip() or "Custom Activity",
+                "details": render_dynamic_text(str(src.get("details", "")).strip(), uptime_origin),
+                "state": render_dynamic_text(str(src.get("state", "")).strip(), uptime_origin),
+                "large_image": str(src.get("large_image", "")).strip(),
+                "large_text": render_dynamic_text(str(src.get("large_text", "")).strip(), uptime_origin),
+                "small_image": str(src.get("small_image", "")).strip(),
+                "small_text": render_dynamic_text(str(src.get("small_text", "")).strip(), uptime_origin),
+                "timer_mode": str(src.get("timer_mode", "none")),
+                "countdown_minutes": int(src.get("countdown_minutes") or 30),
+                "timer_start_ts": self._timer_start_ts,
+                "timer_end_ts": self._timer_end_ts,
+                "buttons": buttons,
+            }
+
+    def set_client_id(self, client_id: str, connect_now: bool = True) -> None:
+        with self._lock:
+            clean_id = client_id.strip()
+            if clean_id != self.client_id:
+                self.client_id = clean_id
+                self._needs_reconnect = True
+            self.auto_connect = connect_now
+            if connect_now:
+                self.paused = False
+            self._needs_update = True
+            self._wake_event.set()
+
+    def set_persistent_timer(self, enabled: bool) -> int:
+        with self._lock:
+            self.persistent_timer = bool(enabled)
+            self._needs_update = True
+            self._wake_event.set()
+            return self._timer_start_ts
+
+    def update_activity(self, activity: Dict[str, Any], reset_timer: bool = False) -> None:
+        with self._lock:
+            old_mode = self.activity.get("timer_mode")
+            old_countdown = self.activity.get("countdown_minutes")
+            self.activity = dict(activity)
+            new_mode = self.activity.get("timer_mode")
+            new_countdown = self.activity.get("countdown_minutes")
+
+            if reset_timer and not self.persistent_timer:
+                self._reset_timer_locked(self.activity)
+            elif new_mode == "countdown" and (new_mode != old_mode or new_countdown != old_countdown):
+                minutes = int(self.activity.get("countdown_minutes") or 30)
+                self._timer_end_ts = int(time.time()) + max(1, minutes) * 60
+
+            self._needs_update = True
+            self._wake_event.set()
+
+    def reset_timer(self) -> int:
+        with self._lock:
+            self._reset_timer_locked(self.activity)
+            self._needs_update = True
+            self._wake_event.set()
+            return self._timer_start_ts
+
+    def pause(self) -> None:
+        with self._lock:
+            self.paused = True
+            self.auto_connect = False
+            self.status_message = "In pausa"
+            self._wake_event.set()
+
+    def resume(self) -> None:
+        with self._lock:
+            self.paused = False
+            self.auto_connect = True
+            self._needs_update = True
+            self._wake_event.set()
+
+    def force_reconnect(self) -> None:
+        with self._lock:
+            self.paused = False
+            self.auto_connect = True
+            self._needs_reconnect = True
+            self._needs_update = True
+            self._wake_event.set()
+
+    def shutdown(self) -> None:
+        self._stop_event.set()
+        self._wake_event.set()
+        self._worker.join(timeout=3.0)
+
+    def _close_rpc(self) -> None:
+        if self._rpc is not None:
+            try:
+                self._rpc.clear()
+            except Exception:
+                pass
+            try:
+                self._rpc.close()
+            except Exception:
+                pass
+        self._rpc = None
+        self._connected_client_id = ""
+        with self._lock:
+            self.connected = False
+            self.discord_user = None
+
+    def _build_payload(self) -> Dict[str, Any]:
+        rendered = self.render_preview()
+        payload: Dict[str, Any] = {}
+
+        if len(rendered["details"]) >= 2:
+            payload["details"] = rendered["details"][:128]
+        if len(rendered["state"]) >= 2:
+            payload["state"] = rendered["state"][:128]
+        if rendered["large_image"]:
+            payload["large_image"] = rendered["large_image"][:256]
+            if rendered["large_text"]:
+                payload["large_text"] = rendered["large_text"][:128]
+        if rendered["small_image"]:
+            payload["small_image"] = rendered["small_image"][:256]
+            if rendered["small_text"]:
+                payload["small_text"] = rendered["small_text"][:128]
+
+        timer_mode = rendered["timer_mode"]
+        if timer_mode == "elapsed":
+            payload["start"] = rendered["timer_start_ts"]
+        elif timer_mode == "countdown":
+            payload["end"] = rendered["timer_end_ts"]
+
+        buttons: List[Dict[str, str]] = rendered["buttons"]
+        if buttons:
+            payload["buttons"] = buttons
+
+        return payload
+
+    def _connect_if_needed(self) -> bool:
+        with self._lock:
+            client_id = self.client_id
+            paused = self.paused
+            auto_connect = self.auto_connect
+            needs_reconnect = self._needs_reconnect
+
+        if paused or not auto_connect:
+            if self._rpc is not None:
+                self._close_rpc()
+            with self._lock:
+                self.status_message = "In pausa" if paused else "Disconnesso"
+            return False
+
+        if not client_id or not client_id.isdigit():
+            if self._rpc is not None:
+                self._close_rpc()
+            with self._lock:
+                self.connected = False
+                self.status_message = "Inserisci un Client ID numerico valido"
+                self.last_error = None
+            return False
+
+        if needs_reconnect or (self._rpc is not None and self._connected_client_id != client_id):
+            self._close_rpc()
+            with self._lock:
+                self._needs_reconnect = False
+
+        if self._rpc is not None and self.connected:
+            return True
+
+        try:
+            rpc = CustomPresence(client_id)
+            rpc.connect()
+            self._rpc = rpc
+            self._connected_client_id = client_id
+            user_info: Optional[Dict[str, Any]] = None
+            if isinstance(rpc.handshake_user, dict):
+                u = rpc.handshake_user
+                uid = str(u.get("id", "")).strip()
+                uname = str(u.get("username", "")).strip()
+                gname = str(u.get("global_name") or uname or "").strip()
+                av = str(u.get("avatar") or "").strip()
+                av_url = ""
+                if uid and av:
+                    ext = "gif" if av.startswith("a_") else "png"
+                    av_url = f"https://cdn.discordapp.com/avatars/{uid}/{av}.{ext}?size=128"
+                user_info = {
+                    "id": uid,
+                    "username": uname,
+                    "global_name": gname,
+                    "avatar": av,
+                    "avatar_url": av_url,
+                }
+            with self._lock:
+                self.connected = True
+                self.discord_user = user_info
+                self.status_message = "Connesso a Discord"
+                self.last_error = None
+                self._needs_update = True
+            return True
+        except DiscordNotFound:
+            with self._lock:
+                self.connected = False
+                self.status_message = "Discord non rilevato (in attesa di avvio...)"
+                self.last_error = "Client Discord desktop non trovato"
+            return False
+        except InvalidID:
+            with self._lock:
+                self.connected = False
+                self.status_message = "Client ID non valido"
+                self.last_error = "Discord ha rifiutato il Client ID"
+            return False
+        except (PyPresenceException, OSError, ValueError) as exc:
+            with self._lock:
+                self.connected = False
+                self.status_message = "Riconnessione a Discord in corso..."
+                self.last_error = str(exc)
+            return False
+
+    def _apply_presence(self) -> None:
+        if self._rpc is None:
+            return
+        payload = self._build_payload()
+        try:
+            self._rpc.update(**payload)
+            with self._lock:
+                self.last_update_ts = time.time()
+                self._needs_update = False
+                self.connected = True
+                self.status_message = "Rich Presence attiva"
+                self.last_error = None
+        except (PyPresenceException, OSError, ValueError) as exc:
+            self._close_rpc()
+            with self._lock:
+                self.status_message = "Connessione persa, riconnessione..."
+                self.last_error = str(exc)
+
+    def _run_loop(self) -> None:
+        loop = asyncio.new_event_loop()
+        asyncio.set_event_loop(loop)
+
+        try:
+            while not self._stop_event.is_set():
+                connected = self._connect_if_needed()
+
+                with self._lock:
+                    needs_update = self._needs_update
+                    dynamic = has_dynamic_variables(self.activity)
+                    elapsed_since_update = time.time() - self.last_update_ts
+
+                if connected:
+                    if needs_update or (dynamic and elapsed_since_update >= 15.0):
+                        self._apply_presence()
+                    wait_seconds = 5.0
+                else:
+                    wait_seconds = 5.0
+
+                self._wake_event.wait(timeout=wait_seconds)
+                self._wake_event.clear()
+        finally:
+            self._close_rpc()
+            try:
+                loop.close()
+            except Exception:
+                pass

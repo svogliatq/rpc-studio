@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="RPC Studio" />
+  <link rel="manifest" href="{{ url_for('static', filename='manifest.json') }}" />
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-192.png') }}" />
+  <title>RPC Studio</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"></circle>
+              <path d="M9 10h.01M15 10h.01M9.5 15a3.5 3.5 0 0 0 5 0"></path>
+            </svg>
+          </div>
+          <span class="brand-title">RPC Studio</span>
+        </div>
+
+        <div class="topbar-actions">
+          <div id="status-badge" class="status-badge status-warn">
+            <span class="dot"></span>
+            <span id="status-text">Connessione...</span>
+          </div>
+          <div class="topbar-btns">
+            <button id="btn-pause" class="btn btn-ghost" type="button">Pausa</button>
+            <button id="btn-reconnect" class="btn btn-ghost" type="button" title="Riconnetti">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+                <path d="M3 3v5h5"></path>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"></path>
+                <path d="M16 16h5v5"></path>
+              </svg>
+            </button>
+            {% if pin_enabled %}
+            <button id="btn-logout" class="btn btn-ghost" type="button">Blocca</button>
+            {% endif %}
+          </div>
+        </div>
+      </div>
+
+      <nav class="tab-bar" role="tablist">
+        <button class="tab-btn active" data-tab="main" type="button" role="tab">Principale</button>
+        <button class="tab-btn" data-tab="profiles" type="button" role="tab">Profili</button>
+        <button class="tab-btn" data-tab="media" type="button" role="tab">Media &amp; Pulsanti</button>
+        <button class="tab-btn" data-tab="timer" type="button" role="tab">Timer &amp; Rotazione</button>
+        <button class="tab-btn" data-tab="system" type="button" role="tab">Sistema</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button id="btn-check-update" class="update-badge-btn" type="button">
+          <span id="app-version-badge">v1.0.0</span> • Aggiornamenti
+        </button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <main class="layout">
+      <section class="editor-column">
+        <!-- CATEGORIA 1: PRINCIPALE -->
+        <div id="tab-main" class="tab-panel active">
+          <!-- Contatore & Preset attivo -->
+          <div class="card hero-timer-card">
+            <div class="hero-timer-left">
+              <span class="eyebrow">Tempo Trascorso</span>
+              <div class="hero-clock" id="hero-timer-display">00:00</div>
+            </div>
+            <div class="hero-timer-right">
+              <span class="eyebrow">Preset Attivo</span>
+              <div class="hero-preset-name" id="hero-active-preset">Custom</div>
+            </div>
+          </div>
+
+          <!-- Preset Rapidi -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Preset Rapidi</h2>
+              <div class="header-actions">
+                <button id="btn-toggle-preset-edit" class="btn btn-ghost btn-sm" type="button">Modifica</button>
+                <button id="btn-save-preset" class="btn btn-ghost btn-sm" type="button">+ Salva</button>
+              </div>
+            </div>
+            <div id="preset-list" class="preset-grid"></div>
+          </div>
+
+          <!-- Editor Essenziale -->
+          <div class="card">
+            <div class="card-header">
+              <h2>Attività Rapida</h2>
+              <div class="token-bar">
+                <button class="token-btn" data-token="{time}" type="button">{time}</button>
+                <button class="token-btn" data-token="{uptime}" type="button">{uptime}</button>
+                <button class="token-btn" data-token="{day}" type="button">{day}</button>
+              </div>
+            </div>
+
+            <div class="form-grid">
+              <div class="field full">
+                <label for="app-name">Nome attività (anteprima)</label>
+                <input id="app-name" type="text" placeholder="Es. ε don't disturb 3" />
+              </div>
+
+              <div class="field full">
+                <label for="details">Riga Details</label>
+                <input id="details" type="text" maxlength="128" placeholder="Es. ‿   overthinking   ♡" />
+              </div>
+
+              <div class="field">
+                <label for="state">Riga State (opzionale)</label>
+                <input id="state" type="text" maxlength="128" placeholder="Vuoto per nascondere" />
+              </div>
+
+              <div class="field">
+                <label for="quick-large-select">Immagine Large rapida</label>
+                <select id="quick-large-select">
+                  <option value="">Personalizzata...</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="subsection">
+              <h3>Pulsanti Rich Presence (Opzionali)</h3>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="btn1-label">Pulsante 1 - Testo</label>
+                  <input id="btn1-label" type="text" maxlength="32" placeholder="Es. Portfolio" />
+                </div>
+                <div class="field">
+                  <label for="btn1-url">Pulsante 1 - URL</label>
+                  <input id="btn1-url" type="url" placeholder="https://..." />
+                </div>
+                <div class="field">
+                  <label for="btn2-label">Pulsante 2 - Testo</label>
+                  <input id="btn2-label" type="text" maxlength="32" placeholder="Es. Playlist" />
+                </div>
+                <div class="field">
+                  <label for="btn2-url">Pulsante 2 - URL</label>
+                  <input id="btn2-url" type="url" placeholder="https://..." />
+                </div>
+              </div>
+            </div>
+
+            <div class="card-footer">
+              <button id="btn-apply" class="btn btn-primary" type="button">Salva e Applica</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORIA: PROFILI -->
+        <div id="tab-profiles" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Profili RPC Salvati</h2>
+              <button id="btn-snapshot-profile" class="btn btn-ghost btn-sm" type="button">+ Salva attuale</button>
+            </div>
+            <div class="form-grid">
+              <div class="field">
+                <label for="profile-name-input">Nome Profilo</label>
+                <input id="profile-name-input" type="text" placeholder="Es. Profilo Gaming" />
+              </div>
+              <div class="field">
+                <label for="profile-client-input">Client ID (opzionale, usa attuale se vuoto)</label>
+                <input id="profile-client-input" type="text" placeholder="Application ID" />
+              </div>
+            </div>
+            <div class="card-footer">
+              <button id="btn-save-profile" class="btn btn-primary" type="button">Salva Nuovo Profilo</button>
+            </div>
+
+            <div id="profiles-list" class="profiles-list"></div>
+          </div>
+        </div>
+
+        <!-- CATEGORIA 2: MEDIA & PULSANTI -->
+        <div id="tab-media" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Immagini &amp; Tooltip</h2>
+              <label class="btn btn-ghost btn-sm upload-btn" for="asset-upload">+ Carica</label>
+              <input id="asset-upload" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple class="hidden" />
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="large-image">Large Image (Key Asset o URL https://...)</label>
+                <input id="large-image" type="text" placeholder="Es. angel_overthinking o https://..." />
+              </div>
+              <div class="field">
+                <label for="large-text">Large Tooltip</label>
+                <input id="large-text" type="text" maxlength="128" placeholder="Opzionale" />
+              </div>
+              <div class="field">
+                <label for="small-image">Small Image (Key Asset o URL https://...)</label>
+                <input id="small-image" type="text" placeholder="Es. icona o https://..." />
+              </div>
+              <div class="field">
+                <label for="small-text">Small Tooltip</label>
+                <input id="small-text" type="text" maxlength="128" placeholder="Opzionale" />
+              </div>
+            </div>
+            <p class="hint">
+              Puoi inserire direttamente un <strong>URL pubblico https://</strong> (funziona subito su Discord) oppure caricare immagini locali qui sotto per copiarne la key da usare su Art Assets.
+            </p>
+
+            <div class="subsection">
+              <h3>Galleria Locale (<code>assets_custom/</code>)</h3>
+              <div id="assets-gallery" class="assets-gallery"></div>
+            </div>
+            <div class="card-footer">
+              <button id="btn-apply-media" class="btn btn-primary" type="button">Applica Immagini</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORIA 3: TIMER & ROTAZIONE -->
+        <div id="tab-timer" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Impostazioni Timer</h2>
+              <button id="btn-reset-timer" class="btn btn-danger btn-sm" type="button">Reset timer</button>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="timer-mode">Modalità</label>
+                <select id="timer-mode">
+                  <option value="none">Nessuno</option>
+                  <option value="elapsed">Trascorso</option>
+                  <option value="countdown">Countdown</option>
+                </select>
+              </div>
+              <div class="field" id="countdown-wrap">
+                <label for="countdown-minutes">Minuti</label>
+                <input id="countdown-minutes" type="number" min="1" max="1440" value="30" />
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <span>Timer persistente (salva su file)</span>
+                <span class="switch">
+                  <input id="persistent-timer" type="checkbox" checked />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <label class="toggle-row">
+                <span>Mantieni tra i preset</span>
+                <span class="switch">
+                  <input id="keep-timer" type="checkbox" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+            </div>
+
+            <div class="card-footer">
+              <button id="btn-apply-timer" class="btn btn-primary" type="button">Applica Timer</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Rotazione Dinamica</h2>
+              <label class="switch">
+                <input id="rotation-enabled" type="checkbox" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="form-grid">
+              <div class="field">
+                <label for="rotation-interval">Intervallo (sec)</label>
+                <input id="rotation-interval" type="number" min="15" max="3600" value="30" />
+              </div>
+              <div class="field">
+                <label for="rotation-mode">Modalità</label>
+                <select id="rotation-mode">
+                  <option value="items">Frasi &amp; Immagini</option>
+                  <option value="presets">Preset</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="rotation-items-panel" class="subsection">
+              <div class="subsection-head">
+                <h3>Elementi</h3>
+                <button id="btn-add-rotation-item" class="btn btn-ghost btn-sm" type="button">+ Riga</button>
+              </div>
+              <div id="rotation-items-list" class="rotation-list"></div>
+            </div>
+
+            <div id="rotation-presets-panel" class="subsection hidden">
+              <h3>Preset inclusi</h3>
+              <div id="rotation-presets-list" class="checkbox-grid"></div>
+            </div>
+
+            <div class="card-footer">
+              <button id="btn-save-rotation" class="btn btn-primary" type="button">Salva Rotazione</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- CATEGORIA 4: SISTEMA -->
+        <div id="tab-system" class="tab-panel">
+          <div class="card">
+            <div class="card-header">
+              <h2>Developer Portal</h2>
+              <button id="btn-open-setup" class="btn btn-ghost btn-sm" type="button">Setup Rapido</button>
+            </div>
+            <div class="inline-form">
+              <div class="field grow">
+                <label for="client-id">Client ID</label>
+                <input id="client-id" type="text" placeholder="Application ID" autocomplete="off" />
+              </div>
+              <button id="btn-save-client" class="btn btn-primary" type="button">Connetti</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Windows &amp; Note</h2>
+            </div>
+            <label class="toggle-row">
+              <span>Avvia con Windows (silenzioso)</span>
+              <span class="switch">
+                <input id="autostart-toggle" type="checkbox" />
+                <span class="slider"></span>
+              </span>
+            </label>
+            <p class="hint">
+              Le immagini in <code>assets_custom/</code> vanno caricate anche su <strong>Rich Presence → Art Assets</strong> con lo stesso key oppure usate tramite URL pubblico.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Anteprima Live Discord -->
+      <aside class="preview-column">
+        <div class="sticky-box">
+          <div class="card preview-wrapper">
+            <div class="card-header">
+              <h2>Anteprima Live</h2>
+              <span class="ice-pill">Discord</span>
+            </div>
+
+            <div class="discord-profile">
+              <div class="discord-banner"></div>
+              <div class="discord-avatar-row">
+                <div class="discord-avatar" id="pv-avatar">
+                  <span id="pv-avatar-initials">DR</span>
+                  <span class="discord-status-dot"></span>
+                </div>
+              </div>
+              <div class="discord-user-info">
+                <div class="discord-username" id="pv-username">In attesa di Discord...</div>
+                <div class="discord-handle" id="pv-handle">@discord</div>
+              </div>
+              <div class="discord-divider"></div>
+
+              <div class="discord-activity-box">
+                <div class="discord-activity-heading">STA GIOCANDO A</div>
+                <div class="discord-activity-body">
+                  <div class="discord-images" id="pv-images-wrap">
+                    <div class="discord-large-img" id="pv-large-img" title="">
+                      <span id="pv-large-key">IMG</span>
+                    </div>
+                    <div class="discord-small-img" id="pv-small-img" title="">
+                      <span id="pv-small-key">S</span>
+                    </div>
+                  </div>
+                  <div class="discord-activity-text">
+                    <div class="pv-app-name" id="pv-app-name">Custom Activity</div>
+                    <div class="pv-line" id="pv-details"></div>
+                    <div class="pv-line" id="pv-state"></div>
+                    <div class="pv-timer" id="pv-timer"></div>
+                  </div>
+                </div>
+                <div class="discord-buttons" id="pv-buttons"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card quick-summary-card">
+            <div class="card-header">
+              <h2>Stato Rapido</h2>
+              <span class="ice-pill" id="summary-rpc-pill">Attivo</span>
+            </div>
+            <div class="summary-rows">
+              <div class="summary-row">
+                <span>Timer persistente</span>
+                <strong id="summary-persistent">Attivo</strong>
+              </div>
+              <div class="summary-row">
+                <span>Rotazione dinamica</span>
+                <strong id="summary-rotation">Spenta</strong>
+              </div>
+            </div>
+            <div class="summary-actions">
+              <button id="btn-quick-reset" class="btn btn-ghost btn-sm" type="button">Reset timer</button>
+              <button id="btn-go-timer" class="btn btn-ghost btn-sm" type="button">Apri Timer &amp; Rotazione</button>
+            </div>
+          </div>
+
+          <div class="card quick-gallery-card">
+            <div class="card-header">
+              <h2>Galleria Rapida</h2>
+              <div class="header-actions">
+                <label class="btn btn-ghost btn-sm upload-btn" for="asset-upload">+ Carica immagine</label>
+                <button id="btn-go-media" class="btn btn-ghost btn-sm" type="button">Gestisci</button>
+              </div>
+            </div>
+            <div id="quick-gallery-grid" class="quick-gallery-grid"></div>
+            <div class="subsection recent-box">
+              <h3>Attività Recente</h3>
+              <ul id="recent-activity-list" class="recent-list"></ul>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer class="app-footer">
+      <span>RPC Studio • Official <code>pypresence</code> • PWA &amp; LAN Ready</span>
+      <div class="footer-right">
+        <span id="footer-status">Connesso</span>
+        <button id="btn-check-update-mobile" class="update-badge-btn" type="button">
+          <span id="app-version-badge-mobile">v1.0.0</span> • Aggiornamenti
+        </button>
+      </div>
+    </footer>
+    </div>
+  </div>
+
+  <!-- Modale Aggiornamenti -->
+  <div id="update-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="card-header">
+        <h2>Aggiornamenti</h2>
+        <button id="btn-close-update" class="btn btn-ghost btn-sm" type="button">Chiudi</button>
+      </div>
+      <div id="update-body" class="update-result">
+        <p>Controllo versione in corso...</p>
+      </div>
+    </div>
+  </div>
+
+  <div id="setup-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>Setup Rapido • RPC Studio</h2>
+        <button id="btn-close-setup" class="btn btn-ghost btn-sm" type="button">Chiudi</button>
+      </div>
+      <p class="hint setup-intro">
+        Connessione ufficiale tramite <code>pypresence</code>: <strong>nessun user token richiesto</strong>. Scegli come iniziare:
+      </p>
+
+      <div class="setup-grid">
+        <div class="setup-option">
+          <span class="ice-pill">Consigliato</span>
+          <h3>Modalità Rapida (Zero Setup)</h3>
+          <p class="hint">
+            Usa il Client ID integrato con preset già pronti: personalizza subito Details, State, timer e immagini tramite URL <code>https://...</code>.
+          </p>
+          <button id="btn-quick-setup" class="btn btn-primary" type="button">Avvia Modalità Rapida</button>
+        </div>
+
+        <div class="setup-option">
+          <span class="ice-pill">Personale</span>
+          <h3>Profilo Personalizzato</h3>
+          <ol class="setup-steps">
+            <li>Apri <strong>discord.com/developers/applications</strong> → <em>New Application</em>.</li>
+            <li>Imposta il nome dell'app (apparirà dopo <em>"Sta giocando a..."</em>).</li>
+            <li>Copia l'<strong>Application ID</strong> e incollalo qui sotto:</li>
+          </ol>
+          <div class="inline-form">
+            <input id="setup-client-id" type="text" placeholder="Incolla Application ID" autocomplete="off" />
+            <button id="btn-custom-setup" class="btn btn-ghost" type="button">Connetti</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+</body>
+</html>

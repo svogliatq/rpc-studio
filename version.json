@@ -1,0 +1,5 @@
+{
+  "version": "1.0.0",
+  "download_url": "https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe",
+  "notes": "Prima release pubblica di RPC Studio per Windows: finestra desktop nativa, System Tray, profili RPC multipli, preset JSON, timer persistente e galleria immagini."
+}
