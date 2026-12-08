@@ -59,21 +59,28 @@ Applicazione desktop leggera e moderna (Python + Flask + System Tray + `pypresen
 ## Installazione e Avvio (Windows)
 
 ### Requisiti
-- **Python 3.10+** installato (con l'opzione *"Add Python to PATH"* attiva)
-- **Discord Desktop** installato e avviato sul PC (la Rich Presence ufficiale funziona con il client desktop, non solo dal browser).
+- **Discord Desktop** installato e avviato sul PC (la Rich Presence ufficiale funziona con il client desktop, non dal browser).
 
-### Avvio rapido (consigliato)
-Fai doppio click su **`start.bat`**: creerà automaticamente l'ambiente virtuale `.venv`, installerà le dipendenze da `requirements.txt` e avvierà l'app aprendo la dashboard su `http://127.0.0.1:5055`.
+### Installazione consigliata (Eseguibile Standalone)
+1. Scarica **`RPC-Studio-Setup.exe`** dalla sezione **[Releases](https://github.com/svogliatq/rpc-studio/releases/latest)** di GitHub (link diretto in cima a questa pagina).
+2. Avvia l'installer e segui la procedura guidata — **non richiede Python né alcuna configurazione manuale**.
+3. Al termine dell'installazione, apri **RPC Studio** dal menu Start o dal collegamento sul Desktop: la dashboard si aprirà automaticamente (su Windows è inclusa anche la finestra desktop nativa e gli aggiornamenti automatici in-app).
 
-### Avvio manuale da terminale
+### Esecuzione in background e avvio con Windows
+- Chiudendo la finestra dell'app, **RPC Studio resta attivo nella System Tray** (icona vicino all'orologio di Windows). Fai tasto destro sull'icona per riaprire la dashboard, mettere in pausa, riconnettere o uscire.
+- Nella scheda **Sistema** puoi attivare l'**Avvio automatico con Windows**: all'accensione del PC verrà avviato direttamente `RPC Studio.exe --minimized` in silenzio nella System Tray.
+
+---
+
+## Sviluppo / Avvio da sorgenti
+
+Se desideri modificare il codice sorgente o eseguire l'app manualmente da Python:
+
+- **Avvio rapido**: fai doppio click su **`start.bat`** per creare automaticamente `.venv`, installare le dipendenze da `requirements.txt` e avviare la dashboard su `http://127.0.0.1:5055`.
+- **Avvio manuale da terminale**:
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 python app.py
 ```
-
-### Esecuzione in background e avvio con Windows
-- Chiudendo la scheda del browser, l'app **resta attiva nella System Tray** (icona vicino all'orologio di Windows). Fai tasto destro sull'icona per riaprire la dashboard, mettere in pausa, riconnettere o uscire.
-- Nella sezione **5. Sistema & Background** della dashboard puoi attivare l'**Avvio automatico con Windows** (usa `pythonw.exe` con `--minimized` per partire in silenzio nella System Tray).
-- In alternativa puoi avviare l'app in qualsiasi momento senza console usando `start_silent.vbs`.
