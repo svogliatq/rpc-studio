@@ -25,6 +25,34 @@
   --radius-pill: 999px;
 }
 
+:root[data-theme="midnight-oled"] {
+  --bg-page: #000000;
+  --bg-card-start: #09090b;
+  --bg-card-end: #101014;
+  --bg-input: #050507;
+  --bg-hover: #18181d;
+  --border-ice: rgba(255, 255, 255, 0.14);
+  --border-ice-strong: rgba(255, 255, 255, 0.34);
+  --ice-accent: #e4e4e7;
+  --ice-bright: #ffffff;
+  --ice-glow: rgba(255, 255, 255, 0.1);
+}
+
+:root[data-theme="nitro-violet"] {
+  --bg-page: #0b0914;
+  --bg-card-start: #120f21;
+  --bg-card-end: #1c1633;
+  --bg-input: #0d0a18;
+  --bg-hover: #251d42;
+  --border-ice: rgba(167, 139, 250, 0.22);
+  --border-ice-strong: rgba(221, 214, 254, 0.45);
+  --text-ice: #f5f3ff;
+  --text-slate: #b8addb;
+  --ice-accent: #c4b5fd;
+  --ice-bright: #ede9fe;
+  --ice-glow: rgba(167, 139, 250, 0.16);
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -1201,7 +1229,48 @@ select:focus {
   display: none !important;
 }
 
+.compact-select {
+  width: auto !important;
+  min-width: 150px;
+  padding: 7px 12px !important;
+  font-size: 13px !important;
+}
+
+.banner-picker-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-ice);
+  border-radius: var(--radius-pill);
+  padding: 3px 8px 3px 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-slate);
+  cursor: pointer;
+}
+
+.banner-picker-wrap input[type="color"] {
+  width: 18px;
+  height: 18px;
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+
 /* Toast */
+@keyframes toastIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 .toast {
   position: fixed;
   right: 22px;
@@ -1214,6 +1283,7 @@ select:focus {
   font-weight: 700;
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
   z-index: 1000;
+  animation: toastIn 0.22s ease-out;
 }
 
 /* Login PIN */

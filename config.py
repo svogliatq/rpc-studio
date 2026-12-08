@@ -6,7 +6,7 @@ from typing import Any, Dict
 
 from dotenv import load_dotenv, set_key
 
-APP_VERSION = "1.0.0"
+APP_VERSION = "1.0.1"
 DEFAULT_QUICK_CLIENT_ID = "1579850335344787488"
 DEFAULT_UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/version.json"
 
@@ -36,7 +36,7 @@ PRESETS_PATH = BASE_DIR / "presets.json"
 ASSETS_DIR = BASE_DIR / "assets_custom"
 
 AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
-AUTOSTART_VALUE_NAME = "DiscordRPCStudio"
+AUTOSTART_VALUE_NAME = "RPCStudio"
 
 DEFAULT_CONFIG: Dict[str, Any] = {
     "client_id": DEFAULT_QUICK_CLIENT_ID,
@@ -49,6 +49,8 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "active_preset": "Chill",
     "active_profile": "Profilo Principale",
     "update_manifest_url": DEFAULT_UPDATE_MANIFEST_URL,
+    "ui_theme": "deep-slate",
+    "banner_color": "#5865f2",
     "profiles": {},
     "activity": {
         "app_name": "Chill Session",

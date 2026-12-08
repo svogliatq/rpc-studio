@@ -34,8 +34,30 @@ function showToast(msg) {
   const el = document.getElementById("toast");
   el.textContent = msg;
   el.classList.remove("hidden");
+  el.style.animation = "none";
+  void el.offsetHeight;
+  el.style.animation = "";
   clearTimeout(showToast._timer);
   showToast._timer = setTimeout(() => el.classList.add("hidden"), 2600);
+}
+
+function applyUiTheme(theme) {
+  const chosen = theme || "deep-slate";
+  document.documentElement.setAttribute("data-theme", chosen);
+  const sel = document.getElementById("ui-theme-select");
+  if (sel) sel.value = chosen;
+  localStorage.setItem("rpc_ui_theme", chosen);
+}
+
+function applyBannerColor(color) {
+  const hex = color || "#5865f2";
+  const banner = document.getElementById("pv-banner");
+  if (banner) {
+    banner.style.background = `linear-gradient(135deg, ${hex}, ${hex}aa)`;
+  }
+  const picker = document.getElementById("banner-color-picker");
+  if (picker) picker.value = hex;
+  localStorage.setItem("rpc_banner_color", hex);
 }
 
 async function api(url, method = "GET", body = null) {
@@ -567,6 +589,9 @@ async function refreshState() {
   document.getElementById("autostart-toggle").checked = Boolean(data.autostart?.enabled);
   document.getElementById("autostart-toggle").disabled = !data.autostart?.supported;
 
+  applyUiTheme(data.config.ui_theme || localStorage.getItem("rpc_ui_theme") || "deep-slate");
+  applyBannerColor(data.config.banner_color || localStorage.getItem("rpc_banner_color") || "#5865f2");
+
   fillActivityForm(data.config.activity || {});
   renderPresets();
   renderProfiles();
@@ -818,6 +843,21 @@ function bindEvents() {
       e.target.checked = !e.target.checked;
       showToast("Impossibile modificare l'avvio automatico");
     }
+  });
+
+  document.getElementById("ui-theme-select").addEventListener("change", async (e) => {
+    const theme = e.target.value;
+    applyUiTheme(theme);
+    await api("/api/ui-prefs", "POST", { ui_theme: theme });
+    showToast(`Tema "${e.target.options[e.target.selectedIndex].text}" applicato`);
+  });
+
+  document.getElementById("banner-color-picker").addEventListener("input", (e) => {
+    applyBannerColor(e.target.value);
+  });
+  document.getElementById("banner-color-picker").addEventListener("change", async (e) => {
+    await api("/api/ui-prefs", "POST", { banner_color: e.target.value });
+    showToast("Colore banner salvato");
   });
 
   const logoutBtn = document.getElementById("btn-logout");

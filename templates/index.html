@@ -326,15 +326,25 @@
 
           <div class="card">
             <div class="card-header">
-              <h2>Windows &amp; Note</h2>
+              <h2>Windows &amp; Aspetto</h2>
             </div>
-            <label class="toggle-row">
-              <span>Avvia con Windows (silenzioso)</span>
-              <span class="switch">
-                <input id="autostart-toggle" type="checkbox" />
-                <span class="slider"></span>
-              </span>
-            </label>
+            <div class="toggle-list">
+              <label class="toggle-row">
+                <span>Avvia con Windows (in background nella Tray)</span>
+                <span class="switch">
+                  <input id="autostart-toggle" type="checkbox" />
+                  <span class="slider"></span>
+                </span>
+              </label>
+              <div class="toggle-row">
+                <span>Tema Interfaccia</span>
+                <select id="ui-theme-select" class="compact-select">
+                  <option value="deep-slate">Deep Slate</option>
+                  <option value="midnight-oled">Midnight OLED</option>
+                  <option value="nitro-violet">Nitro Violet</option>
+                </select>
+              </div>
+            </div>
             <p class="hint">
               Le immagini in <code>assets_custom/</code> vanno caricate anche su <strong>Rich Presence → Art Assets</strong> con lo stesso key oppure usate tramite URL pubblico.
             </p>
@@ -348,11 +358,17 @@
           <div class="card preview-wrapper">
             <div class="card-header">
               <h2>Anteprima Live</h2>
-              <span class="ice-pill">Discord</span>
+              <div class="header-actions">
+                <label class="banner-picker-wrap" title="Personalizza colore banner">
+                  <span>Banner</span>
+                  <input id="banner-color-picker" type="color" value="#5865f2" />
+                </label>
+                <span class="ice-pill">Discord</span>
+              </div>
             </div>
 
             <div class="discord-profile">
-              <div class="discord-banner"></div>
+              <div class="discord-banner" id="pv-banner"></div>
               <div class="discord-avatar-row">
                 <div class="discord-avatar" id="pv-avatar">
                   <span id="pv-avatar-initials">DR</span>

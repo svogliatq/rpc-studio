@@ -569,8 +569,30 @@ def api_delete_profile(name: str):
     })
 
 
-@app.route("/api/autostart", methods=["POST"])
+@app.route("/api/ui-prefs", methods=["POST"])
+def api_ui_prefs():
+    data = request.get_json(silent=True) or {}
+    with config_lock:
+        if "ui_theme" in data:
+            app_config["ui_theme"] = str(data["ui_theme"]).strip() or "deep-slate"
+        if "banner_color" in data:
+            app_config["banner_color"] = str(data["banner_color"]).strip() or "#5865f2"
+        save_config(app_config)
+    return jsonify({
+        "ok": True,
+        "ui_theme": app_config.get("ui_theme", "deep-slate"),
+        "banner_color": app_config.get("banner_color", "#5865f2"),
+    })
+
+
+@app.route("/api/autostart", methods=["GET", "POST"])
 def api_set_autostart():
+    if request.method == "GET":
+        return jsonify({
+            "ok": True,
+            "supported": is_windows(),
+            "enabled": is_autostart_enabled(),
+        })
     data = request.get_json(silent=True) or {}
     enabled = bool(data.get("enabled", False))
     success = set_autostart(enabled)
