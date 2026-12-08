@@ -687,11 +687,20 @@ select:focus {
 .modal-card {
   width: 100%;
   max-width: 720px;
+  max-height: 90vh;
+  overflow-y: auto;
   background: linear-gradient(155deg, var(--bg-card-start), var(--bg-card-end));
   border: 1px solid var(--border-ice-strong);
   border-radius: var(--radius-card);
   padding: 24px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
 }
 
 .setup-intro {

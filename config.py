@@ -6,7 +6,7 @@ from typing import Any, Dict
 
 from dotenv import load_dotenv, set_key
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.0.4"
 DEFAULT_UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/version.json"
 
 

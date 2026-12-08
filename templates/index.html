@@ -87,6 +87,7 @@
               <div class="header-actions">
                 <button id="btn-toggle-preset-edit" class="btn btn-ghost btn-sm" type="button">Modifica</button>
                 <button id="btn-save-preset" class="btn btn-ghost btn-sm" type="button">+ Salva</button>
+                <button id="btn-create-preset" class="btn btn-primary btn-sm" type="button">+ Crea</button>
               </div>
             </div>
             <div id="preset-list" class="preset-grid"></div>
@@ -465,6 +466,83 @@
         </button>
       </div>
     </footer>
+    </div>
+  </div>
+
+  <!-- Modale Crea Preset da Zero -->
+  <div id="create-preset-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="card-header">
+        <h2>Crea Nuovo Preset</h2>
+        <button id="btn-close-create-preset" class="btn btn-ghost btn-sm" type="button">Chiudi</button>
+      </div>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="cp-name">Nome Preset *</label>
+          <input id="cp-name" type="text" maxlength="64" placeholder="Es. Gaming, Studio, AFK" autocomplete="off" />
+        </div>
+        <div class="field full">
+          <label for="cp-app-name">Nome attività (anteprima)</label>
+          <input id="cp-app-name" type="text" placeholder="Es. Visual Studio Code, Netflix..." />
+        </div>
+        <div class="field full">
+          <label for="cp-details">Riga Details</label>
+          <input id="cp-details" type="text" maxlength="128" placeholder="Es. ‿   overthinking   ♡" />
+        </div>
+        <div class="field full">
+          <label for="cp-state">Riga State (opzionale)</label>
+          <input id="cp-state" type="text" maxlength="128" placeholder="Vuoto per nascondere" />
+        </div>
+        <div class="field">
+          <label for="cp-large-select">Galleria Immagini</label>
+          <select id="cp-large-select">
+            <option value="">Personalizzata...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="cp-large-image">Immagine Large (Key o URL)</label>
+          <input id="cp-large-image" type="text" placeholder="Chiave asset o https://..." />
+        </div>
+        <div class="field">
+          <label for="cp-btn1-label">Pulsante 1 — Testo (opzionale)</label>
+          <input id="cp-btn1-label" type="text" maxlength="32" placeholder="Es. Ascolta" />
+        </div>
+        <div class="field">
+          <label for="cp-btn1-url">Pulsante 1 — URL</label>
+          <input id="cp-btn1-url" type="url" placeholder="https://..." />
+        </div>
+        <div class="field">
+          <label for="cp-btn2-label">Pulsante 2 — Testo (opzionale)</label>
+          <input id="cp-btn2-label" type="text" maxlength="32" placeholder="Es. Profilo" />
+        </div>
+        <div class="field">
+          <label for="cp-btn2-url">Pulsante 2 — URL</label>
+          <input id="cp-btn2-url" type="url" placeholder="https://..." />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-create-preset" class="btn btn-ghost" type="button">Annulla</button>
+        <button id="btn-submit-create-preset" class="btn btn-primary" type="button">Crea Preset</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modale Salva Preset Corrente -->
+  <div id="save-preset-modal" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card modal-sm">
+      <div class="card-header">
+        <h2>Salva Preset Corrente</h2>
+        <button id="btn-close-save-preset" class="btn btn-ghost btn-sm" type="button">Chiudi</button>
+      </div>
+      <p class="hint">Salva le impostazioni attuali di <strong>Attività Rapida</strong> come preset riutilizzabile.</p>
+      <div class="field">
+        <label for="sp-name">Nome Preset *</label>
+        <input id="sp-name" type="text" maxlength="64" placeholder="Es. Nuovo Preset" autocomplete="off" />
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-save-preset" class="btn btn-ghost" type="button">Annulla</button>
+        <button id="btn-submit-save-preset" class="btn btn-primary" type="button">Salva Preset</button>
+      </div>
     </div>
   </div>
 

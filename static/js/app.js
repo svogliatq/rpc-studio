@@ -533,19 +533,23 @@ async function applyPreset(name) {
   }
 }
 
-function syncQuickLargeSelect() {
-  const sel = document.getElementById("quick-large-select");
+function populateGallerySelect(sel, current = "") {
   if (!sel) return;
-  const current = document.getElementById("large-image").value.trim();
   sel.innerHTML = '<option value="">Personalizzata...</option>';
   (state.assets || []).forEach((asset) => {
     const opt = document.createElement("option");
     const targetVal = asset.public_url || asset.key;
     opt.value = targetVal;
     opt.textContent = asset.public_url ? `${asset.key} (URL pronto)` : asset.key;
-    if (targetVal === current || asset.key === current) opt.selected = true;
+    if (current && (targetVal === current || asset.key === current)) opt.selected = true;
     sel.appendChild(opt);
   });
+}
+
+function syncQuickLargeSelect() {
+  const sel = document.getElementById("quick-large-select");
+  const current = document.getElementById("large-image").value.trim();
+  populateGallerySelect(sel, current);
 }
 
 function renderAssetsGallery() {
@@ -901,16 +905,100 @@ function bindEvents() {
     showToast("Riconnessione richiesta");
   });
 
-  document.getElementById("btn-save-preset").addEventListener("click", async () => {
-    const name = window.prompt("Nome del nuovo preset:", "Nuovo Preset");
-    if (!name || !name.trim()) return;
+  const createModal = document.getElementById("create-preset-modal");
+  const saveModal = document.getElementById("save-preset-modal");
+
+  const closeCreateModal = () => createModal?.classList.add("hidden");
+  const closeSaveModal = () => saveModal?.classList.add("hidden");
+
+  document.getElementById("btn-create-preset").addEventListener("click", () => {
+    document.getElementById("cp-name").value = "";
+    document.getElementById("cp-app-name").value = "";
+    document.getElementById("cp-details").value = "";
+    document.getElementById("cp-state").value = "";
+    document.getElementById("cp-large-image").value = "";
+    document.getElementById("cp-btn1-label").value = "";
+    document.getElementById("cp-btn1-url").value = "";
+    document.getElementById("cp-btn2-label").value = "";
+    document.getElementById("cp-btn2-url").value = "";
+    populateGallerySelect(document.getElementById("cp-large-select"), "");
+    createModal?.classList.remove("hidden");
+    document.getElementById("cp-name").focus();
+  });
+
+  document.getElementById("cp-large-select").addEventListener("change", (e) => {
+    if (e.target.value) {
+      document.getElementById("cp-large-image").value = e.target.value;
+    }
+  });
+
+  document.getElementById("btn-close-create-preset").addEventListener("click", closeCreateModal);
+  document.getElementById("btn-cancel-create-preset").addEventListener("click", closeCreateModal);
+
+  document.getElementById("btn-submit-create-preset").addEventListener("click", async () => {
+    const name = document.getElementById("cp-name").value.trim();
+    if (!name) {
+      showToast("Inserisci un nome per il preset");
+      document.getElementById("cp-name").focus();
+      return;
+    }
+    const activity = {
+      app_name: document.getElementById("cp-app-name").value.trim(),
+      details: document.getElementById("cp-details").value,
+      state: document.getElementById("cp-state").value,
+      large_image: document.getElementById("cp-large-image").value.trim(),
+      large_text: "",
+      small_image: "",
+      small_text: "",
+      timer_mode: "elapsed",
+      countdown_minutes: 30,
+      buttons: [
+        {
+          label: document.getElementById("cp-btn1-label").value.trim(),
+          url: document.getElementById("cp-btn1-url").value.trim(),
+        },
+        {
+          label: document.getElementById("cp-btn2-label").value.trim(),
+          url: document.getElementById("cp-btn2-url").value.trim(),
+        },
+      ],
+    };
+    const res = await api("/api/presets", "POST", { name, activity });
+    if (res.ok) {
+      state.presets = res.presets;
+      renderRotationPresets();
+      closeCreateModal();
+      await applyPreset(res.active_preset);
+      showToast(`Preset "${res.active_preset}" creato`);
+    }
+  });
+
+  document.getElementById("btn-save-preset").addEventListener("click", () => {
+    const input = document.getElementById("sp-name");
+    input.value = state.config?.active_preset || "Nuovo Preset";
+    saveModal?.classList.remove("hidden");
+    input.focus();
+    input.select();
+  });
+
+  document.getElementById("btn-close-save-preset").addEventListener("click", closeSaveModal);
+  document.getElementById("btn-cancel-save-preset").addEventListener("click", closeSaveModal);
+
+  document.getElementById("btn-submit-save-preset").addEventListener("click", async () => {
+    const name = document.getElementById("sp-name").value.trim();
+    if (!name) {
+      showToast("Inserisci un nome per il preset");
+      document.getElementById("sp-name").focus();
+      return;
+    }
     const activity = readActivityForm();
-    const res = await api("/api/presets", "POST", { name: name.trim(), activity });
+    const res = await api("/api/presets", "POST", { name, activity });
     if (res.ok) {
       state.presets = res.presets;
       state.config.active_preset = res.active_preset;
       renderPresets();
       renderRotationPresets();
+      closeSaveModal();
       showToast(`Preset "${res.active_preset}" salvato`);
     }
   });

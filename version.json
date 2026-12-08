@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "download_url": "https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe",
-  "notes": "Tema predefinito Midnight OLED, anteprima live con tag server e decorazione avatar, avvio stabile e configurazione pulita per nuovi utenti."
+  "notes": "Nuovo pulsante + Crea per configurare preset da zero tramite modale integrata, modale rapida + Salva, configurazione iniziale pulita con guida all'Application ID e miglioramenti di stabilità."
 }
