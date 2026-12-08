@@ -1,5 +1,13 @@
 # Discord RPC Studio
 
+## Download per Windows
+
+**[Scarica RPC-Studio-Setup.exe (Ultima Versione)](https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe)**
+
+> **Nota Windows SmartScreen**: trattandosi di un installer open-source privo di firma digitale a pagamento, Windows potrebbe mostrare un avviso al primo avvio. Clicca su **Ulteriori informazioni** → **Esegui comunque** per procedere con l'installazione.
+
+---
+
 Applicazione desktop leggera e moderna (Python + Flask + System Tray + `pypresence`) per gestire una **Discord Custom Rich Presence (RPC) ufficiale** tramite il Discord Developer Portal, senza usare user token o self-bot.
 
 ---
