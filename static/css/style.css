@@ -975,9 +975,22 @@ select:focus {
 }
 
 .card-footer {
-  margin-top: 12px;
+  margin-top: 16px;
   display: flex;
   justify-content: flex-end;
+}
+
+.field-hint {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+input[readonly] {
+  opacity: 0.78;
+  cursor: default;
 }
 
 /* Switch */
@@ -1879,8 +1892,8 @@ select:focus {
   }
 
   .tab-panel.active > .card:last-child .card-footer {
-    margin-top: auto;
-    padding-top: 14px;
+    margin-top: 16px;
+    padding-top: 0;
   }
 
   .sticky-box {

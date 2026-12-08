@@ -769,27 +769,37 @@ function bindEvents() {
   document.getElementById("btn-save-client").addEventListener("click", async () => {
     const clientId = document.getElementById("client-id").value.trim();
     const res = await api("/api/client-id", "POST", { client_id: clientId, connect_now: true });
+    if (res.app_name) {
+      document.getElementById("app-name").value = res.app_name;
+      if (state.config?.activity) state.config.activity.app_name = res.app_name;
+      updateLivePreview();
+    }
     renderStatus(res.rpc);
-    showToast("Client ID salvato, connessione avviata");
+    showToast(res.app_name ? `Client ID salvato (${res.app_name}), connessione avviata` : "Client ID salvato, connessione avviata");
   });
 
   const setupModal = document.getElementById("setup-modal");
-  document.getElementById("btn-open-setup").addEventListener("click", () => {
-    setupModal.classList.remove("hidden");
+  document.getElementById("btn-open-setup")?.addEventListener("click", () => {
+    setupModal?.classList.remove("hidden");
   });
-  document.getElementById("btn-close-setup").addEventListener("click", () => {
-    setupModal.classList.add("hidden");
+  document.getElementById("btn-close-setup")?.addEventListener("click", () => {
+    setupModal?.classList.add("hidden");
   });
-  document.getElementById("btn-custom-setup").addEventListener("click", async () => {
+  document.getElementById("btn-custom-setup")?.addEventListener("click", async () => {
     const clientId = document.getElementById("setup-client-id").value.trim();
     if (!clientId || !/^\d+$/.test(clientId)) {
       showToast("Inserisci un Application ID numerico valido");
       return;
     }
     const res = await api("/api/client-id", "POST", { client_id: clientId, connect_now: true });
+    if (res.app_name) {
+      document.getElementById("app-name").value = res.app_name;
+      if (state.config?.activity) state.config.activity.app_name = res.app_name;
+      updateLivePreview();
+    }
     renderStatus(res.rpc);
     document.getElementById("client-id").value = clientId;
-    setupModal.classList.add("hidden");
+    setupModal?.classList.add("hidden");
     showToast("Profilo personalizzato connesso");
   });
 

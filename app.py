@@ -226,17 +226,38 @@ def api_get_state():
         })
 
 
+def fetch_discord_app_name(client_id: str) -> str:
+    """Recupera il nome pubblico dell'applicazione dal Discord API usando l'Application ID."""
+    if not client_id or not client_id.isdigit():
+        return ""
+    try:
+        req = urllib.request.Request(
+            f"https://discord.com/api/v10/applications/{client_id}/rpc",
+            headers={"User-Agent": f"RPCStudio/{APP_VERSION}"},
+        )
+        with urllib.request.urlopen(req, timeout=4) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+            return str(payload.get("name") or "").strip()
+    except Exception:
+        return ""
+
+
 @app.route("/api/client-id", methods=["POST"])
 def api_set_client_id():
     data = request.get_json(silent=True) or {}
     client_id = str(data.get("client_id", "")).strip()
     connect_now = bool(data.get("connect_now", True))
+    synced_name = fetch_discord_app_name(client_id)
     with config_lock:
         app_config["client_id"] = client_id
         app_config["auto_connect"] = connect_now
+        if synced_name:
+            activity = dict(app_config.get("activity") or {})
+            activity["app_name"] = synced_name
+            app_config["activity"] = activity
         save_config(app_config)
     rpc_manager.set_client_id(client_id, connect_now=connect_now)
-    return jsonify({"ok": True, "rpc": rpc_manager.get_status()})
+    return jsonify({"ok": True, "rpc": rpc_manager.get_status(), "app_name": synced_name})
 
 
 @app.route("/api/activity", methods=["POST"])

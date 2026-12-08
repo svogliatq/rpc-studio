@@ -46,7 +46,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "persistent_timer": True,
     "start_timestamp": None,
     "active_preset": "Chill",
-    "active_profile": "Profilo Principale",
+    "active_profile": "Default",
     "update_manifest_url": DEFAULT_UPDATE_MANIFEST_URL,
     "ui_theme": "midnight-oled",
     "banner_color": "#5865f2",
@@ -55,10 +55,10 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "app_name": "Chill Session",
         "details": "Ascoltando musica lo-fi",
         "state": "In relax • {time}",
-        "large_image": "chill_cover",
-        "large_text": "Chill Vibes",
-        "small_image": "status_online",
-        "small_text": "Online da {uptime}",
+        "large_image": "",
+        "large_text": "",
+        "small_image": "",
+        "small_text": "",
         "timer_mode": "elapsed",
         "countdown_minutes": 30,
         "buttons": [
@@ -75,18 +75,18 @@ DEFAULT_CONFIG: Dict[str, Any] = {
             {
                 "details": "Esplorando nuovi progetti",
                 "state": "Uptime: {uptime} • {day}",
-                "large_image": "chill_cover",
-                "large_text": "In attività",
-                "small_image": "status_online",
-                "small_text": "{time}",
+                "large_image": "",
+                "large_text": "",
+                "small_image": "",
+                "small_text": "",
             },
             {
                 "details": "Pausa caffè ☕",
                 "state": "Torno subito • {time}",
-                "large_image": "afk_cover",
-                "large_text": "Pausa",
-                "small_image": "status_idle",
-                "small_text": "AFK",
+                "large_image": "",
+                "large_text": "",
+                "small_image": "",
+                "small_text": "",
             },
         ],
     },
@@ -138,7 +138,7 @@ def load_config() -> Dict[str, Any]:
         config["update_manifest_url"] = DEFAULT_UPDATE_MANIFEST_URL
 
     if not config.get("profiles"):
-        active_name = config.get("active_profile") or "Profilo Principale"
+        active_name = config.get("active_profile") or "Default"
         config["active_profile"] = active_name
         config["profiles"] = {
             active_name: {
