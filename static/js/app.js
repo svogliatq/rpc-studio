@@ -912,6 +912,49 @@ function bindEvents() {
   document.getElementById("btn-close-update").addEventListener("click", () => {
     updateModal.classList.add("hidden");
   });
+  const startOneClickUpdate = async (downloadUrl, bodyEl) => {
+    bodyEl.innerHTML = `
+      <div class="update-progress-wrap">
+        <p id="update-progress-msg">Download aggiornamento in corso...</p>
+        <div class="update-progress-track">
+          <div id="update-progress-bar" class="update-progress-bar" style="width: 5%"></div>
+        </div>
+        <span class="ice-pill" id="update-progress-pct">0%</span>
+      </div>
+    `;
+    const startRes = await api("/api/install-update", "POST", { download_url: downloadUrl });
+    if (!startRes.ok) {
+      bodyEl.innerHTML = `<p>${startRes.error || "Impossibile avviare l'aggiornamento."}</p>`;
+      return;
+    }
+
+    const msgEl = document.getElementById("update-progress-msg");
+    const barEl = document.getElementById("update-progress-bar");
+    const pctEl = document.getElementById("update-progress-pct");
+
+    const timer = setInterval(async () => {
+      try {
+        const prog = await api("/api/update-progress");
+        if (msgEl && prog.message) msgEl.textContent = prog.message;
+        const pct = Number(prog.percent || 0);
+        if (barEl) barEl.style.width = `${Math.max(5, pct)}%`;
+        if (pctEl) pctEl.textContent = `${pct}%`;
+
+        if (prog.status === "error") {
+          clearInterval(timer);
+        } else if (prog.status === "installing") {
+          clearInterval(timer);
+          if (msgEl) msgEl.textContent = "Installazione silenziosa... L'app si riaprirà automaticamente.";
+        }
+      } catch {
+        clearInterval(timer);
+        if (msgEl) msgEl.textContent = "Installazione in corso... Riavvio automatico tra pochi secondi.";
+        if (barEl) barEl.style.width = "100%";
+        if (pctEl) pctEl.textContent = "100%";
+      }
+    }, 350);
+  };
+
   const openUpdateCheck = async () => {
     const body = document.getElementById("update-body");
     body.innerHTML = "<p>Controllo aggiornamenti in corso...</p>";
@@ -922,9 +965,15 @@ function bindEvents() {
         body.innerHTML = `
           <p>Versione attuale: <strong>v${res.current_version}</strong></p>
           <p>Nuova versione disponibile: <strong>v${res.latest_version}</strong></p>
-          ${res.notes ? `<div class="update-notes">${res.notes}</div>` : ""}
-          ${res.download_url ? `<a class="btn btn-primary" href="${res.download_url}" target="_blank" rel="noopener noreferrer">Scarica Aggiornamento</a>` : ""}
+          ${res.notes ? `<div class="update-notes"></div>` : ""}
+          ${res.download_url ? `<button id="btn-install-update" class="btn btn-primary" type="button">Aggiorna Ora</button>` : ""}
         `;
+        const notesEl = body.querySelector(".update-notes");
+        if (notesEl) notesEl.textContent = res.notes;
+        const installBtn = document.getElementById("btn-install-update");
+        if (installBtn) {
+          installBtn.addEventListener("click", () => startOneClickUpdate(res.download_url, body));
+        }
       } else {
         body.innerHTML = `
           <p>Versione attuale: <strong>v${res.current_version}</strong></p>

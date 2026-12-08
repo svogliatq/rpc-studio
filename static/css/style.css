@@ -837,6 +837,28 @@ select:focus {
   white-space: pre-wrap;
 }
 
+.update-progress-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.update-progress-track {
+  width: 100%;
+  height: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-ice);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+
+.update-progress-bar {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--ice-accent), var(--ice-bright));
+  transition: width 0.25s ease;
+}
+
 /* Variable Tokens */
 .token-bar {
   display: flex;

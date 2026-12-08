@@ -5,7 +5,9 @@ import json
 import os
 import re
 import signal
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
@@ -486,6 +488,93 @@ def api_check_update():
             "update_available": False,
             "message": "Controllo offline o manifest non raggiungibile.",
         })
+
+
+update_progress_lock = threading.Lock()
+update_progress: Dict[str, Any] = {
+    "status": "idle",
+    "percent": 0,
+    "message": "",
+}
+
+
+@app.route("/api/update-progress", methods=["GET"])
+def api_update_progress():
+    with update_progress_lock:
+        return jsonify(dict(update_progress))
+
+
+@app.route("/api/install-update", methods=["POST"])
+def api_install_update():
+    data = request.get_json(silent=True) or {}
+    download_url = str(data.get("download_url", "")).strip()
+
+    if not download_url:
+        with config_lock:
+            manifest_url = str(app_config.get("update_manifest_url", "")).strip()
+        if manifest_url:
+            try:
+                req = urllib.request.Request(
+                    manifest_url,
+                    headers={"User-Agent": f"RPC-Studio/{APP_VERSION}"},
+                )
+                with urllib.request.urlopen(req, timeout=5.0) as resp:
+                    manifest = json.loads(resp.read().decode("utf-8"))
+                download_url = str(manifest.get("download_url") or manifest.get("url") or "").strip()
+            except Exception:
+                pass
+
+    if not download_url or not download_url.startswith(("http://", "https://")):
+        return jsonify({"ok": False, "error": "URL di download non valido o non disponibile"}), 400
+
+    with update_progress_lock:
+        if update_progress["status"] in ("downloading", "installing"):
+            return jsonify({"ok": True, "already_running": True})
+        update_progress["status"] = "downloading"
+        update_progress["percent"] = 0
+        update_progress["message"] = "Download aggiornamento in corso..."
+
+    def _download_and_install() -> None:
+        temp_installer = Path(tempfile.gettempdir()) / "RPC-Studio-Setup-Update.exe"
+        try:
+            req = urllib.request.Request(
+                download_url,
+                headers={"User-Agent": f"RPC-Studio/{APP_VERSION}"},
+            )
+            with urllib.request.urlopen(req, timeout=60.0) as resp:
+                total = int(resp.headers.get("Content-Length") or 0)
+                downloaded = 0
+                with temp_installer.open("wb") as out:
+                    while True:
+                        chunk = resp.read(65536)
+                        if not chunk:
+                            break
+                        out.write(chunk)
+                        downloaded += len(chunk)
+                        if total > 0:
+                            pct = min(99, int(downloaded * 100 / total))
+                            with update_progress_lock:
+                                update_progress["percent"] = pct
+
+            with update_progress_lock:
+                update_progress["status"] = "installing"
+                update_progress["percent"] = 100
+                update_progress["message"] = "Installazione silenziosa in corso..."
+
+            time.sleep(0.8)
+            subprocess.Popen(
+                [str(temp_installer), "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART"],
+                close_fds=True,
+            )
+            time.sleep(0.3)
+            os._exit(0)
+        except Exception as exc:
+            with update_progress_lock:
+                update_progress["status"] = "error"
+                update_progress["message"] = f"Errore durante l'aggiornamento: {exc}"
+
+    threading.Thread(target=_download_and_install, name="AutoUpdater", daemon=True).start()
+    return jsonify({"ok": True})
 
 
 @app.route("/api/profiles", methods=["POST"])

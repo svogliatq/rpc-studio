@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "download_url": "https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe",
-  "notes": "Novità v1.0.1: Avvio automatico silenzioso con Windows (--minimized), Small Image e Banner personalizzabile nell'Anteprima Live, notifiche Toast animate e nuovi temi (Midnight OLED e Nitro Violet)."
+  "notes": "Aggiornamenti automatici in-app con 1 click senza aprire il browser."
 }
