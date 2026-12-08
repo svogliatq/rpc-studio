@@ -1,7 +1,12 @@
 :root {
   --bg-page: #080b10;
-  --bg-card-start: #0e131b;
-  --bg-card-end: #162030;
+  --bg-glow: rgba(125, 211, 252, 0.08);
+  --bg-sidebar-start: #0b1017;
+  --bg-sidebar-end: #101826;
+  --bg-card-start: #0f151f;
+  --bg-card-end: #131c29;
+  --bg-hero-start: #111926;
+  --bg-hero-end: #162233;
   --bg-input: #0a0f16;
   --bg-hover: #1a2536;
 
@@ -27,11 +32,16 @@
 
 :root[data-theme="midnight-oled"] {
   --bg-page: #000000;
-  --bg-card-start: #09090b;
-  --bg-card-end: #101014;
+  --bg-glow: transparent;
+  --bg-sidebar-start: #050507;
+  --bg-sidebar-end: #08080b;
+  --bg-card-start: #09090c;
+  --bg-card-end: #0d0d11;
+  --bg-hero-start: #0c0c10;
+  --bg-hero-end: #121218;
   --bg-input: #050507;
   --bg-hover: #18181d;
-  --border-ice: rgba(255, 255, 255, 0.14);
+  --border-ice: rgba(255, 255, 255, 0.13);
   --border-ice-strong: rgba(255, 255, 255, 0.34);
   --ice-accent: #e4e4e7;
   --ice-bright: #ffffff;
@@ -40,10 +50,15 @@
 
 :root[data-theme="nitro-violet"] {
   --bg-page: #0b0914;
-  --bg-card-start: #120f21;
-  --bg-card-end: #1c1633;
-  --bg-input: #0d0a18;
-  --bg-hover: #251d42;
+  --bg-glow: rgba(139, 92, 246, 0.12);
+  --bg-sidebar-start: #0e0b1a;
+  --bg-sidebar-end: #141026;
+  --bg-card-start: #120f20;
+  --bg-card-end: #171329;
+  --bg-hero-start: #17122b;
+  --bg-hero-end: #1f183a;
+  --bg-input: #0c0a16;
+  --bg-hover: #241d3f;
   --border-ice: rgba(167, 139, 250, 0.22);
   --border-ice-strong: rgba(221, 214, 254, 0.45);
   --text-ice: #f5f3ff;
@@ -71,7 +86,7 @@ body {
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
-  background: radial-gradient(circle at 18% 0%, rgba(125, 211, 252, 0.1), transparent 45%), var(--bg-page);
+  background: radial-gradient(circle at 18% 0%, var(--bg-glow), transparent 45%), var(--bg-page);
   color: var(--text-ice);
   line-height: 1.4;
   -webkit-font-smoothing: antialiased;
@@ -354,9 +369,9 @@ body {
   align-items: center;
   gap: 12px;
   padding: 14px 18px;
-  background: radial-gradient(circle at 85% 20%, rgba(186, 230, 253, 0.12), transparent 55%),
-    linear-gradient(155deg, #101722 0%, #172436 100%);
-  border-color: rgba(186, 230, 253, 0.26);
+  background: radial-gradient(circle at 85% 20%, var(--ice-glow), transparent 55%),
+    linear-gradient(155deg, var(--bg-hero-start) 0%, var(--bg-hero-end) 100%);
+  border-color: var(--border-ice-strong);
 }
 
 .eyebrow {
@@ -1488,7 +1503,7 @@ select:focus {
     flex-direction: column;
     gap: 16px;
     padding: 20px 14px;
-    background: linear-gradient(180deg, #0b1017 0%, #101826 100%);
+    background: linear-gradient(180deg, var(--bg-sidebar-start) 0%, var(--bg-sidebar-end) 100%);
     border-right: 1px solid var(--border-ice);
   }
 
