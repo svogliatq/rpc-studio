@@ -317,10 +317,17 @@
             </div>
             <div class="inline-form">
               <div class="field grow">
-                <label for="client-id">Client ID</label>
-                <input id="client-id" type="text" placeholder="Application ID" autocomplete="off" />
+                <label for="client-id">Application ID (Client ID)</label>
+                <input id="client-id" type="text" placeholder="Incolla il tuo Application ID" autocomplete="off" />
               </div>
               <button id="btn-save-client" class="btn btn-primary" type="button">Connetti</button>
+            </div>
+            <div class="mini-guide-box">
+              <ol class="setup-steps">
+                <li>Apri il <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> e clicca <strong>New Application</strong>.</li>
+                <li>Dai all'app il nome che vuoi mostrare su Discord (es. <em>Netflix</em>, <em>AFK</em>, ecc.).</li>
+                <li>Copia l'<strong>Application ID</strong> e incollalo qui sopra.</li>
+              </ol>
             </div>
           </div>
 
@@ -359,29 +366,30 @@
             <div class="card-header">
               <h2>Anteprima Live</h2>
               <div class="header-actions">
-                <label class="banner-picker-wrap" title="Personalizza colore banner">
-                  <span>Banner</span>
-                  <input id="banner-color-picker" type="color" value="#5865f2" />
-                </label>
-                <span class="ice-pill">Discord</span>
+                <button id="btn-sync-discord" class="btn btn-ghost btn-sm" type="button">Sincronizza da Discord</button>
               </div>
             </div>
 
             <div class="discord-profile">
               <div class="discord-banner" id="pv-banner"></div>
               <div class="discord-avatar-row">
-                <div class="discord-avatar" id="pv-avatar">
-                  <span id="pv-avatar-initials">DR</span>
-                  <span class="discord-status-dot"></span>
+                <div class="discord-avatar-wrap">
+                  <div class="discord-avatar" id="pv-avatar">
+                    <span id="pv-avatar-initials">DR</span>
+                  </div>
+                  <img id="pv-avatar-deco" class="discord-avatar-deco hidden" alt="" />
+                  <span id="pv-status-dot" class="discord-status-dot status-online"></span>
                 </div>
               </div>
               <div class="discord-user-info">
                 <div class="discord-username" id="pv-username">In attesa di Discord...</div>
-                <div class="discord-handle" id="pv-handle">@discord</div>
+                <div class="discord-handle-row">
+                  <span class="discord-handle" id="pv-handle">@discord</span>
+                  <span class="discord-clan-tag hidden" id="pv-clan-tag"></span>
+                </div>
               </div>
-              <div class="discord-divider"></div>
 
-              <div class="discord-activity-box">
+              <div class="discord-activity-card">
                 <div class="discord-activity-heading">STA GIOCANDO A</div>
                 <div class="discord-activity-body">
                   <div class="discord-images" id="pv-images-wrap">
@@ -396,7 +404,12 @@
                     <div class="pv-app-name" id="pv-app-name">Custom Activity</div>
                     <div class="pv-line" id="pv-details"></div>
                     <div class="pv-line" id="pv-state"></div>
-                    <div class="pv-timer" id="pv-timer"></div>
+                    <div class="pv-timer-row hidden" id="pv-timer-row">
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M6 7h12a4 4 0 0 1 3.92 4.78l-1 5A3.5 3.5 0 0 1 17.5 19.5a3.3 3.3 0 0 1-2.6-1.26L13.5 16.5h-3l-1.4 1.74A3.3 3.3 0 0 1 6.5 19.5a3.5 3.5 0 0 1-3.42-2.72l-1-5A4 4 0 0 1 6 7zm1.5 3v2H5.5v1.5h2v2H9v-2h2V12H9v-2H7.5zm9.25 1a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5zm2.5 2.25a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5z"/>
+                      </svg>
+                      <span id="pv-timer"></span>
+                    </div>
                   </div>
                 </div>
                 <div class="discord-buttons" id="pv-buttons"></div>
@@ -478,28 +491,17 @@
         Connessione ufficiale tramite <code>pypresence</code>: <strong>nessun user token richiesto</strong>. Scegli come iniziare:
       </p>
 
-      <div class="setup-grid">
-        <div class="setup-option">
-          <span class="ice-pill">Consigliato</span>
-          <h3>Modalità Rapida (Zero Setup)</h3>
-          <p class="hint">
-            Usa il Client ID integrato con preset già pronti: personalizza subito Details, State, timer e immagini tramite URL <code>https://...</code>.
-          </p>
-          <button id="btn-quick-setup" class="btn btn-primary" type="button">Avvia Modalità Rapida</button>
-        </div>
-
-        <div class="setup-option">
-          <span class="ice-pill">Personale</span>
-          <h3>Profilo Personalizzato</h3>
-          <ol class="setup-steps">
-            <li>Apri <strong>discord.com/developers/applications</strong> → <em>New Application</em>.</li>
-            <li>Imposta il nome dell'app (apparirà dopo <em>"Sta giocando a..."</em>).</li>
-            <li>Copia l'<strong>Application ID</strong> e incollalo qui sotto:</li>
-          </ol>
-          <div class="inline-form">
-            <input id="setup-client-id" type="text" placeholder="Incolla Application ID" autocomplete="off" />
-            <button id="btn-custom-setup" class="btn btn-ghost" type="button">Connetti</button>
-          </div>
+      <div class="setup-option">
+        <span class="ice-pill">Configurazione Ufficiale</span>
+        <h3>Collega il tuo Application ID</h3>
+        <ol class="setup-steps">
+          <li>Apri il <a href="https://discord.com/developers/applications" target="_blank" rel="noopener noreferrer">Discord Developer Portal</a> → <em>New Application</em>.</li>
+          <li>Dai all'app il nome che vuoi mostrare su Discord (es. <em>Netflix</em>, <em>AFK</em>, ecc.).</li>
+          <li>Copia l'<strong>Application ID</strong> e incollalo qui sotto:</li>
+        </ol>
+        <div class="inline-form">
+          <input id="setup-client-id" type="text" placeholder="Incolla Application ID" autocomplete="off" />
+          <button id="btn-custom-setup" class="btn btn-primary" type="button">Connetti</button>
         </div>
       </div>
     </div>

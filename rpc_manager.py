@@ -3,6 +3,7 @@ import json
 import struct
 import threading
 import time
+import urllib.request
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -113,6 +114,7 @@ class RPCManager:
         self.last_error: Optional[str] = None
         self.last_update_ts: float = 0.0
         self.discord_user: Optional[Dict[str, Any]] = None
+        self._cosmetics_cache: Dict[str, Dict[str, Any]] = {}
 
         saved_start = initial_config.get("start_timestamp")
         if self.persistent_timer and isinstance(saved_start, (int, float)) and saved_start > 0:
@@ -239,6 +241,122 @@ class RPCManager:
             self._needs_update = True
             self._wake_event.set()
 
+    def _parse_japi_payload(self, user_id: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        d = payload.get("data") if isinstance(payload.get("data"), dict) else payload
+        parsed: Dict[str, Any] = {}
+
+        av_hash = str(d.get("avatar") or "").strip()
+        av_url = str(d.get("avatarURL") or "").strip()
+        if av_hash:
+            ext = "gif" if av_hash.startswith("a_") else "png"
+            parsed["avatar_url"] = f"https://cdn.discordapp.com/avatars/{user_id}/{av_hash}.{ext}?size=128"
+        elif av_url:
+            parsed["avatar_url"] = av_url
+
+        b_hash = str(d.get("banner") or "").strip()
+        b_url = str(d.get("bannerURL") or "").strip()
+        if b_hash:
+            b_ext = "gif" if b_hash.startswith("a_") else "png"
+            parsed["banner_url"] = f"https://cdn.discordapp.com/banners/{user_id}/{b_hash}.{b_ext}?size=600"
+        elif b_url:
+            parsed["banner_url"] = b_url
+
+        if d.get("banner_color"):
+            parsed["banner_color"] = str(d["banner_color"])
+        elif isinstance(d.get("accent_color"), int):
+            parsed["banner_color"] = f"#{d['accent_color']:06x}"
+
+        deco = d.get("avatar_decoration_data") or d.get("avatar_decoration") or {}
+        if isinstance(deco, dict) and deco.get("asset"):
+            asset = str(deco["asset"])
+            parsed["avatar_decoration_url"] = (
+                f"https://cdn.discordapp.com/avatar-decoration-presets/{asset}.png?size=160&passthrough=true"
+            )
+
+        badges = d.get("public_flags_array") or d.get("badges") or []
+        if isinstance(badges, list):
+            parsed["badges"] = [str(b) for b in badges if b]
+
+        clan = d.get("primary_guild") or d.get("clan") or {}
+        if isinstance(clan, dict) and clan.get("tag") and clan.get("identity_enabled", True):
+            parsed["clan_tag"] = str(clan["tag"]).strip()
+            gid = str(clan.get("identity_guild_id") or "").strip()
+            cbadge = str(clan.get("badge") or "").strip()
+            if gid and cbadge:
+                parsed["clan_badge_url"] = f"https://cdn.discordapp.com/clan-badges/{gid}/{cbadge}.png?size=32"
+
+        return parsed
+
+    def _fetch_user_cosmetics(self, user_id: str, force: bool = False) -> Dict[str, Any]:
+        if not user_id:
+            return {"ok": False, "message": "Nessun utente Discord connesso"}
+        if not force and user_id in self._cosmetics_cache:
+            self._merge_cosmetics(user_id, self._cosmetics_cache[user_id])
+            return {"ok": True, "message": "Cosmetici caricati dalla cache"}
+
+        endpoints = [
+            f"https://japi.rest/discord/v1/user/{user_id}",
+            f"https://discordlookup.mesalytic.moe/v1/user/{user_id}",
+        ]
+        last_err = ""
+        for url in endpoints:
+            try:
+                req = urllib.request.Request(
+                    url,
+                    headers={"User-Agent": "Mozilla/5.0"},
+                )
+                with urllib.request.urlopen(req, timeout=6.0) as resp:
+                    raw = json.loads(resp.read().decode("utf-8"))
+                if not isinstance(raw, dict):
+                    continue
+                parsed = self._parse_japi_payload(user_id, raw)
+                if parsed:
+                    self._cosmetics_cache[user_id] = parsed
+                    self._merge_cosmetics(user_id, parsed)
+                    found_parts = []
+                    if parsed.get("banner_url"):
+                        found_parts.append("banner")
+                    if parsed.get("avatar_decoration_url"):
+                        found_parts.append("decorazione")
+                    if parsed.get("badges"):
+                        found_parts.append("badge")
+                    summary = ", ".join(found_parts) if found_parts else "profilo base"
+                    return {"ok": True, "message": f"Sincronizzato ({summary})"}
+            except Exception as exc:
+                last_err = str(exc)
+
+        return {"ok": False, "message": f"Sincronizzazione fallita: {last_err or 'nessuna risposta'}"}
+
+    def _fetch_user_cosmetics_async(self, user_id: str, force: bool = False) -> None:
+        if not user_id:
+            return
+        threading.Thread(
+            target=self._fetch_user_cosmetics,
+            args=(user_id, force),
+            name="DiscordCosmeticsFetch",
+            daemon=True,
+        ).start()
+
+    def _merge_cosmetics(self, user_id: str, cosmetics: Dict[str, Any]) -> None:
+        with self._lock:
+            if not self.discord_user or self.discord_user.get("id") != user_id:
+                return
+            merged = dict(self.discord_user)
+            for key in ("avatar_url", "banner_url", "banner_color", "avatar_decoration_url", "badges", "clan_tag", "clan_badge_url"):
+                if cosmetics.get(key):
+                    merged[key] = cosmetics[key]
+            self.discord_user = merged
+
+    def sync_discord_user_cosmetics(self, wait: bool = False) -> Dict[str, Any]:
+        with self._lock:
+            uid = self.discord_user.get("id") if self.discord_user else ""
+        if not uid:
+            return {"ok": False, "message": "Discord non connesso"}
+        if wait:
+            return self._fetch_user_cosmetics(str(uid), force=True)
+        self._fetch_user_cosmetics_async(str(uid), force=True)
+        return {"ok": True, "message": "Sincronizzazione avviata"}
+
     def force_reconnect(self) -> None:
         with self._lock:
             self.paused = False
@@ -350,6 +468,12 @@ class RPCManager:
                     "global_name": gname,
                     "avatar": av,
                     "avatar_url": av_url,
+                    "banner_url": "",
+                    "banner_color": "",
+                    "avatar_decoration_url": "",
+                    "badges": [],
+                    "clan_tag": "",
+                    "clan_badge_url": "",
                 }
             with self._lock:
                 self.connected = True
@@ -357,6 +481,8 @@ class RPCManager:
                 self.status_message = "Connesso a Discord"
                 self.last_error = None
                 self._needs_update = True
+            if user_info and user_info.get("id"):
+                self._fetch_user_cosmetics_async(user_info["id"], force=False)
             return True
         except DiscordNotFound:
             with self._lock:

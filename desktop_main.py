@@ -1,4 +1,5 @@
 import argparse
+import json
 import os
 import signal
 import socket
@@ -7,15 +8,19 @@ import threading
 import time
 import traceback
 import urllib.request
+import webbrowser
 from pathlib import Path
+
+
+def _get_log_dir() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(os.getenv("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "RPC Studio"
+    return Path(__file__).resolve().parent
 
 
 def setup_logging() -> Path:
     """Reindirizza stdout/stderr su file log (essenziale con PyInstaller --windowed)."""
-    if getattr(sys, "frozen", False):
-        log_dir = Path(os.getenv("LOCALAPPDATA", str(Path.home() / "AppData" / "Local"))) / "RPC Studio"
-    else:
-        log_dir = Path(__file__).resolve().parent
+    log_dir = _get_log_dir()
     log_dir.mkdir(parents=True, exist_ok=True)
     log_path = log_dir / "rpc_studio.log"
     log_file = open(log_path, "a", encoding="utf-8", buffering=1)
@@ -24,6 +29,14 @@ def setup_logging() -> Path:
     if sys.stderr is None:
         sys.stderr = log_file
     return log_path
+
+
+def write_startup_error(err_text: str) -> None:
+    try:
+        err_path = _get_log_dir() / "startup_error.log"
+        err_path.write_text(err_text, encoding="utf-8")
+    except Exception:
+        pass
 
 
 LOG_PATH = setup_logging()
@@ -44,11 +57,16 @@ def wait_for_server(port: int, timeout: float = 5.0) -> None:
 
 
 def wake_existing_instance(port: int) -> None:
+    url = f"http://127.0.0.1:{port}"
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/window/show", data=b"{}", method="POST")
-        urllib.request.urlopen(req, timeout=2.0).read()
+        req = urllib.request.Request(f"{url}/api/window/show", data=b"{}", method="POST")
+        with urllib.request.urlopen(req, timeout=2.0) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+        if not data.get("has_window", False):
+            webbrowser.open(url)
     except Exception as exc:
         print(f"[RPC Studio] Impossibile risvegliare istanza esistente: {exc}", flush=True)
+        webbrowser.open(url)
 
 
 def main() -> None:
@@ -65,7 +83,9 @@ def main() -> None:
         )
         from tray import TrayController
     except Exception:
-        traceback.print_exc()
+        err = traceback.format_exc()
+        print(err, flush=True)
+        write_startup_error(err)
         return
 
     parser = argparse.ArgumentParser(description="RPC Studio Desktop")
@@ -154,7 +174,10 @@ def main() -> None:
     try:
         webview.start()
     except Exception:
-        traceback.print_exc()
+        err = traceback.format_exc()
+        print(err, flush=True)
+        write_startup_error(err)
+        webbrowser.open(url)
     finally:
         tray.stop()
         quit_app()

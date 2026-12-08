@@ -1,5 +1,5 @@
 {
-  "version": "1.0.2",
+  "version": "1.0.3",
   "download_url": "https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe",
-  "notes": "Aggiornamenti automatici in-app con 1 click senza aprire il browser."
+  "notes": "Tema predefinito Midnight OLED, anteprima live con tag server e decorazione avatar, avvio stabile e configurazione pulita per nuovi utenti."
 }

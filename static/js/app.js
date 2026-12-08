@@ -42,22 +42,110 @@ function showToast(msg) {
 }
 
 function applyUiTheme(theme) {
-  const chosen = theme || "deep-slate";
+  const chosen = theme || "midnight-oled";
   document.documentElement.setAttribute("data-theme", chosen);
   const sel = document.getElementById("ui-theme-select");
   if (sel) sel.value = chosen;
   localStorage.setItem("rpc_ui_theme", chosen);
 }
 
-function applyBannerColor(color) {
-  const hex = color || "#5865f2";
+function applyBannerAppearance() {
   const banner = document.getElementById("pv-banner");
-  if (banner) {
-    banner.style.background = `linear-gradient(135deg, ${hex}, ${hex}aa)`;
+  if (!banner) return;
+  const userBanner = state.rpc?.discord_user?.banner_url || "";
+  const hex = state.rpc?.discord_user?.banner_color || "#5865f2";
+
+  if (userBanner) {
+    banner.style.backgroundImage = `url("${userBanner}")`;
+    banner.style.backgroundColor = "transparent";
+  } else {
+    banner.style.backgroundImage = `linear-gradient(135deg, ${hex}, ${hex}aa)`;
+    banner.style.backgroundColor = hex;
   }
-  const picker = document.getElementById("banner-color-picker");
-  if (picker) picker.value = hex;
-  localStorage.setItem("rpc_banner_color", hex);
+}
+
+function applyPreviewClanTag(tag, badgeUrl) {
+  const el = document.getElementById("pv-clan-tag");
+  if (!el) return;
+  const clean = (tag || "").trim();
+  if (clean) {
+    el.innerHTML = "";
+    if (badgeUrl) {
+      const img = document.createElement("img");
+      img.className = "discord-clan-icon";
+      img.src = badgeUrl;
+      img.alt = "";
+      el.appendChild(img);
+    }
+    const span = document.createElement("span");
+    span.textContent = clean;
+    el.appendChild(span);
+    el.classList.remove("hidden");
+  } else {
+    el.innerHTML = "";
+    el.classList.add("hidden");
+  }
+}
+
+function getBadgeSvg(badgeName) {
+  const key = String(badgeName || "").toUpperCase();
+  if (key.includes("NITRO")) {
+    return {
+      title: "Discord Nitro",
+      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M13.5 3.5a7.5 7.5 0 1 0 7 10.1H16a3.5 3.5 0 1 1-2.5-6h6.2a7.5 7.5 0 0 0-6.2-4.1z" fill="#b473f5"/><circle cx="13.5" cy="11" r="2.2" fill="#f47fff"/><path d="M2.5 8.5h5.5M4 12h3.5M2 15.5h6" stroke="#b473f5" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    };
+  }
+  if (key.includes("HYPESQUAD")) {
+    return {
+      title: badgeName,
+      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="#fbbf24"><path d="M12 2 4 7v10l8 5 8-5V7l-8-5zm0 4 4 2.5v5L12 16l-4-2.5v-5L12 6z"/></svg>',
+    };
+  }
+  if (key.includes("DEVELOPER")) {
+    return {
+      title: badgeName,
+      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="#34d399"><path d="m8 17-5-5 5-5 1.4 1.4L5.8 12l3.6 3.6L8 17zm8 0-1.4-1.4 3.6-3.6-3.6-3.6L16 7l5 5-5 5z"/></svg>',
+    };
+  }
+  if (key.includes("QUEST")) {
+    return {
+      title: badgeName,
+      svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="#60a5fa"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="#18191c"/></svg>',
+    };
+  }
+  return {
+    title: badgeName,
+    svg: '<svg width="14" height="14" viewBox="0 0 24 24" fill="#a78bfa"><circle cx="12" cy="12" r="7"/></svg>',
+  };
+}
+function applyPreviewSubtitle(text) {
+  const el = document.getElementById("pv-subtitle");
+  if (!el) return;
+  const clean = (text || "").trim();
+  if (clean) {
+    el.textContent = clean;
+    el.classList.remove("hidden");
+  } else {
+    el.textContent = "";
+    el.classList.add("hidden");
+  }
+}
+
+function applyProfileEffect(preset, customUrl) {
+  const layer = document.getElementById("pv-profile-effect");
+  if (!layer) return;
+  layer.className = "discord-profile-effect";
+  layer.style.backgroundImage = "";
+
+  const chosen = preset || "none";
+  const sel = document.getElementById("profile-effect-select");
+  if (sel) sel.value = chosen;
+
+  if (chosen === "custom" && customUrl) {
+    layer.style.backgroundImage = `url("${customUrl}")`;
+  } else if (chosen !== "none" && chosen !== "custom") {
+    layer.classList.add(`fx-${chosen}`);
+  }
 }
 
 async function api(url, method = "GET", body = null) {
@@ -204,29 +292,32 @@ function updateLivePreview() {
 function updateTimerPreview() {
   const mode = document.getElementById("timer-mode").value;
   const timerEl = document.getElementById("pv-timer");
+  const timerRow = document.getElementById("pv-timer-row");
   const heroEl = document.getElementById("hero-timer-display");
   const nowSec = Math.floor(Date.now() / 1000);
 
   if (mode === "none") {
     timerEl.textContent = "";
+    if (timerRow) timerRow.classList.add("hidden");
     if (heroEl) heroEl.textContent = "Spento";
     return;
   }
 
+  if (timerRow) timerRow.classList.remove("hidden");
   if (mode === "elapsed") {
     const startTs = state.rpc?.timer_start_ts || Math.floor(APP_LOADED_AT / 1000);
     const diff = Math.max(0, nowSec - startTs);
-    const d = Math.floor(diff / 86400);
-    const h = Math.floor((diff % 86400) / 3600);
+    const totalH = Math.floor(diff / 3600);
     const m = Math.floor((diff % 3600) / 60);
     const s = diff % 60;
-    const formatted = d > 0
-      ? `${d}g ${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}`
-      : h > 0
-        ? `${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}`
-        : `${formatTwo(m)}:${formatTwo(s)}`;
-    timerEl.textContent = `${formatted} trascorso`;
-    if (heroEl) heroEl.textContent = formatted;
+    const hmsFormatted = `${formatTwo(totalH)}:${formatTwo(m)}:${formatTwo(s)}`;
+    timerEl.textContent = hmsFormatted;
+
+    const d = Math.floor(diff / 86400);
+    const h = Math.floor((diff % 86400) / 3600);
+    if (heroEl) {
+      heroEl.textContent = d > 0 ? `${d}g ${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}` : hmsFormatted;
+    }
   } else if (mode === "countdown") {
     const endTs = state.rpc?.timer_end_ts || nowSec + (Number(document.getElementById("countdown-minutes").value) || 30) * 60;
     const rem = Math.max(0, endTs - nowSec);
@@ -282,12 +373,16 @@ function renderDiscordProfileUser(user, connected) {
   const nameEl = document.getElementById("pv-username");
   const handleEl = document.getElementById("pv-handle");
   const avatarEl = document.getElementById("pv-avatar");
+  const decoEl = document.getElementById("pv-avatar-deco");
   if (!nameEl || !handleEl || !avatarEl) return;
 
   if (!connected || !user) {
     nameEl.textContent = "In attesa di Discord...";
     handleEl.textContent = "@discord";
-    avatarEl.innerHTML = '<span>DR</span><span class="discord-status-dot"></span>';
+    avatarEl.innerHTML = '<span>DR</span>';
+    if (decoEl) decoEl.classList.add("hidden");
+    applyPreviewClanTag("", "");
+    applyBannerAppearance();
     return;
   }
 
@@ -297,11 +392,24 @@ function renderDiscordProfileUser(user, connected) {
   handleEl.textContent = handle;
 
   if (user.avatar_url) {
-    avatarEl.innerHTML = `<img src="${user.avatar_url}" alt="${displayName}" /><span class="discord-status-dot"></span>`;
+    avatarEl.innerHTML = `<img src="${user.avatar_url}" alt="${displayName}" />`;
   } else {
     const initials = displayName.slice(0, 2).toUpperCase();
-    avatarEl.innerHTML = `<span>${initials}</span><span class="discord-status-dot"></span>`;
+    avatarEl.innerHTML = `<span>${initials}</span>`;
   }
+
+  const decoUrl = user.avatar_decoration_url || "";
+  if (decoEl) {
+    if (decoUrl) {
+      decoEl.src = decoUrl;
+      decoEl.classList.remove("hidden");
+    } else {
+      decoEl.classList.add("hidden");
+    }
+  }
+
+  applyPreviewClanTag(user.clan_tag || "", user.clan_badge_url || "");
+  applyBannerAppearance();
 }
 
 function updateSummaryCard() {
@@ -589,8 +697,8 @@ async function refreshState() {
   document.getElementById("autostart-toggle").checked = Boolean(data.autostart?.enabled);
   document.getElementById("autostart-toggle").disabled = !data.autostart?.supported;
 
-  applyUiTheme(data.config.ui_theme || localStorage.getItem("rpc_ui_theme") || "deep-slate");
-  applyBannerColor(data.config.banner_color || localStorage.getItem("rpc_banner_color") || "#5865f2");
+  applyUiTheme(data.config.ui_theme || localStorage.getItem("rpc_ui_theme") || "midnight-oled");
+  applyBannerAppearance();
 
   fillActivityForm(data.config.activity || {});
   renderPresets();
@@ -668,13 +776,6 @@ function bindEvents() {
   document.getElementById("btn-close-setup").addEventListener("click", () => {
     setupModal.classList.add("hidden");
   });
-  document.getElementById("btn-quick-setup").addEventListener("click", async () => {
-    const res = await api("/api/client-id", "POST", { mode: "quick", connect_now: true });
-    renderStatus(res.rpc);
-    document.getElementById("client-id").value = res.rpc?.client_id || "";
-    setupModal.classList.add("hidden");
-    showToast("Modalità Rapida attivata");
-  });
   document.getElementById("btn-custom-setup").addEventListener("click", async () => {
     const clientId = document.getElementById("setup-client-id").value.trim();
     if (!clientId || !/^\d+$/.test(clientId)) {
@@ -689,6 +790,13 @@ function bindEvents() {
   });
 
   const applyActivity = async (triggerBtn = null) => {
+    const currentClientId = document.getElementById("client-id").value.trim() || state.config?.client_id || "";
+    if (!currentClientId) {
+      showToast("Inserisci prima il tuo Application ID nella scheda Sistema");
+      switchTab("system");
+      document.getElementById("client-id")?.focus();
+      return;
+    }
     const activity = readActivityForm();
     const keepTimer = document.getElementById("keep-timer").checked;
     const res = await api("/api/activity", "POST", {
@@ -852,12 +960,15 @@ function bindEvents() {
     showToast(`Tema "${e.target.options[e.target.selectedIndex].text}" applicato`);
   });
 
-  document.getElementById("banner-color-picker").addEventListener("input", (e) => {
-    applyBannerColor(e.target.value);
-  });
-  document.getElementById("banner-color-picker").addEventListener("change", async (e) => {
-    await api("/api/ui-prefs", "POST", { banner_color: e.target.value });
-    showToast("Colore banner salvato");
+  document.getElementById("btn-sync-discord").addEventListener("click", async () => {
+    const res = await api("/api/discord-user/sync", "POST");
+    if (res.rpc) {
+      renderStatus(res.rpc);
+    }
+    if (res.ok) {
+      logRecentEvent(res.message || "Cosmetici sincronizzati");
+    }
+    showToast(res.message || (res.ok ? "Profilo sincronizzato" : "Errore sincronizzazione"));
   });
 
   const logoutBtn = document.getElementById("btn-logout");

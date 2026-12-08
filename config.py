@@ -6,8 +6,7 @@ from typing import Any, Dict
 
 from dotenv import load_dotenv, set_key
 
-APP_VERSION = "1.0.2"
-DEFAULT_QUICK_CLIENT_ID = "1579850335344787488"
+APP_VERSION = "1.0.3"
 DEFAULT_UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/version.json"
 
 
@@ -39,7 +38,7 @@ AUTOSTART_REG_PATH = r"Software\Microsoft\Windows\CurrentVersion\Run"
 AUTOSTART_VALUE_NAME = "RPCStudio"
 
 DEFAULT_CONFIG: Dict[str, Any] = {
-    "client_id": DEFAULT_QUICK_CLIENT_ID,
+    "client_id": "",
     "app_name": "Visual Studio Code",
     "port": 5055,
     "auto_connect": True,
@@ -49,7 +48,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "active_preset": "Chill",
     "active_profile": "Profilo Principale",
     "update_manifest_url": DEFAULT_UPDATE_MANIFEST_URL,
-    "ui_theme": "deep-slate",
+    "ui_theme": "midnight-oled",
     "banner_color": "#5865f2",
     "profiles": {},
     "activity": {
@@ -127,8 +126,6 @@ def load_config() -> Dict[str, Any]:
     env_client_id = os.getenv("DISCORD_CLIENT_ID", "").strip()
     if env_client_id:
         config["client_id"] = env_client_id
-    elif not str(config.get("client_id", "")).strip():
-        config["client_id"] = DEFAULT_QUICK_CLIENT_ID
 
     env_port = os.getenv("APP_PORT", "").strip()
     if env_port.isdigit():

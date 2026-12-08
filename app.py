@@ -24,7 +24,6 @@ from config import (
     ASSETS_DIR,
     BASE_DIR,
     BUNDLE_DIR,
-    DEFAULT_QUICK_CLIENT_ID,
     get_dashboard_pin,
     is_autostart_enabled,
     is_windows,
@@ -219,7 +218,6 @@ def api_get_state():
             "preview": rpc_manager.render_preview(),
             "presets": preset_store.load_all(),
             "assets": list_custom_assets(),
-            "quick_client_id": DEFAULT_QUICK_CLIENT_ID,
             "rotation": rotation_manager.get_status(),
             "autostart": {
                 "supported": is_windows(),
@@ -231,10 +229,7 @@ def api_get_state():
 @app.route("/api/client-id", methods=["POST"])
 def api_set_client_id():
     data = request.get_json(silent=True) or {}
-    if data.get("mode") == "quick":
-        client_id = DEFAULT_QUICK_CLIENT_ID
-    else:
-        client_id = str(data.get("client_id", "")).strip()
+    client_id = str(data.get("client_id", "")).strip()
     connect_now = bool(data.get("connect_now", True))
     with config_lock:
         app_config["client_id"] = client_id
@@ -329,12 +324,13 @@ def set_show_window_callback(cb) -> None:
 
 @app.route("/api/window/show", methods=["POST"])
 def api_show_window():
+    has_window = _show_window_callback is not None
     if _show_window_callback is not None:
         try:
             _show_window_callback()
         except Exception:
             pass
-    return jsonify({"ok": True})
+    return jsonify({"ok": True, "has_window": has_window})
 
 
 @app.route("/api/presets", methods=["POST"])
@@ -658,19 +654,53 @@ def api_delete_profile(name: str):
     })
 
 
+@app.route("/api/discord-user/sync", methods=["POST"])
+def api_sync_discord_user():
+    result = rpc_manager.sync_discord_user_cosmetics(wait=True)
+    return jsonify({
+        "ok": result.get("ok", False),
+        "message": result.get("message", ""),
+        "rpc": rpc_manager.get_status(),
+    })
+
+
 @app.route("/api/ui-prefs", methods=["POST"])
 def api_ui_prefs():
     data = request.get_json(silent=True) or {}
     with config_lock:
         if "ui_theme" in data:
-            app_config["ui_theme"] = str(data["ui_theme"]).strip() or "deep-slate"
+            app_config["ui_theme"] = str(data["ui_theme"]).strip() or "midnight-oled"
         if "banner_color" in data:
             app_config["banner_color"] = str(data["banner_color"]).strip() or "#5865f2"
+        if "custom_banner_url" in data:
+            app_config["custom_banner_url"] = str(data["custom_banner_url"]).strip()
+        if "custom_decoration_url" in data:
+            app_config["custom_decoration_url"] = str(data["custom_decoration_url"]).strip()
+        if "preview_status" in data:
+            app_config["preview_status"] = str(data["preview_status"]).strip() or "online"
+        if "preview_subtitle" in data:
+            app_config["preview_subtitle"] = str(data["preview_subtitle"]).strip()
+        if "preview_clan_tag" in data:
+            app_config["preview_clan_tag"] = str(data["preview_clan_tag"]).strip()
+        if "preview_custom_status" in data:
+            app_config["preview_custom_status"] = str(data["preview_custom_status"]).strip()
+        if "profile_effect_preset" in data:
+            app_config["profile_effect_preset"] = str(data["profile_effect_preset"]).strip() or "none"
+        if "profile_effect_url" in data:
+            app_config["profile_effect_url"] = str(data["profile_effect_url"]).strip()
         save_config(app_config)
     return jsonify({
         "ok": True,
-        "ui_theme": app_config.get("ui_theme", "deep-slate"),
+        "ui_theme": app_config.get("ui_theme", "midnight-oled"),
         "banner_color": app_config.get("banner_color", "#5865f2"),
+        "custom_banner_url": app_config.get("custom_banner_url", ""),
+        "custom_decoration_url": app_config.get("custom_decoration_url", ""),
+        "preview_status": app_config.get("preview_status", "online"),
+        "preview_subtitle": app_config.get("preview_subtitle", ""),
+        "preview_clan_tag": app_config.get("preview_clan_tag", ""),
+        "preview_custom_status": app_config.get("preview_custom_status", ""),
+        "profile_effect_preset": app_config.get("profile_effect_preset", "none"),
+        "profile_effect_url": app_config.get("profile_effect_url", ""),
     })
 
 
