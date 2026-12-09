@@ -8,26 +8,118 @@ const state = {
   presetEditMode: false,
   recentEvents: [],
   lastRpcStatus: "",
+  defaultLogoUrl: "",
+  liveVars: {},
+  language: "it",
+  syncedAppName: "Custom Activity",
 };
 
-function logRecentEvent(text) {
-  const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  state.recentEvents.unshift({ text, time: hhmm });
-  if (state.recentEvents.length > 3) state.recentEvents.length = 3;
+function t(key) {
+  const catalog = window.RPC_I18N || {};
+  const dict = catalog[state.language] || catalog.it || {};
+  const fallback = catalog.it || {};
+  return dict[key] || fallback[key] || key;
+}
+
+function translateBackendStatus(msg) {
+  if (!msg || state.language !== "en") return msg || t("status_disconnected");
+  const map = {
+    "Rich Presence attiva": t("status_active"),
+    "In pausa": t("status_paused"),
+    "Disconnesso": t("status_disconnected"),
+    "In attesa di Discord...": t("status_waiting"),
+    "In attesa di configurazione": t("status_waiting_config"),
+    "Inserisci un Client ID numerico valido": t("status_invalid_id"),
+    "Connesso a Discord": t("status_connected_discord"),
+    "Discord non rilevato (in attesa di avvio...)": t("status_discord_not_found"),
+    "Riconnessione a Discord in corso...": t("status_reconnecting"),
+    "Connessione persa, riconnessione...": t("status_lost_reconnecting"),
+    "Client ID non valido": t("status_invalid_client"),
+  };
+  return map[msg] || msg;
+}
+
+function statusToEventKey(msg) {
+  const map = {
+    "Rich Presence attiva": "ev_rpc_active",
+    "In pausa": "ev_rpc_paused",
+    "Connesso a Discord": "ev_connected_discord",
+  };
+  return map[msg] || "";
+}
+
+function applyLanguage(lang) {
+  state.language = lang === "en" ? "en" : "it";
+  document.documentElement.lang = state.language;
+  const sel = document.getElementById("ui-language-select");
+  if (sel) sel.value = state.language;
+
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const key = el.dataset.i18n;
+    if (key) el.textContent = t(key);
+  });
+  document.querySelectorAll("[data-i18n-html]").forEach((el) => {
+    const key = el.dataset.i18nHtml;
+    if (key) el.innerHTML = t(key);
+  });
+  document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+    const key = el.dataset.i18nPlaceholder;
+    if (key) el.placeholder = t(key);
+  });
+  document.querySelectorAll("[data-i18n-title]").forEach((el) => {
+    const key = el.dataset.i18nTitle;
+    if (key) el.title = t(key);
+  });
+
+  const editBtn = document.getElementById("btn-toggle-preset-edit");
+  if (editBtn) editBtn.textContent = state.presetEditMode ? t("done_btn") : t("edit_btn");
+
+  renderStatus(state.rpc);
+  renderRecentEvents();
+  updateSummaryCard();
+  updateTimerPreview();
+  updateImageUrlStatuses();
+  syncQuickLargeSelect();
+  renderProfiles();
+  renderAssetsGallery();
+  document.querySelectorAll("#rotation-items-list .rot-remove").forEach((b) => {
+    b.textContent = t("remove_btn");
+  });
+  updateLivePreview();
+}
+
+function renderRecentEvents() {
   const list = document.getElementById("recent-activity-list");
   if (!list) return;
   list.innerHTML = "";
-  state.recentEvents.forEach((ev) => {
+  state.recentEvents.slice(0, 3).forEach((ev) => {
     const li = document.createElement("li");
     li.className = "recent-item";
     li.innerHTML = `<span class="recent-item-text"></span><span class="recent-item-time">${ev.time}</span>`;
-    li.querySelector(".recent-item-text").textContent = ev.text;
+    const label = ev.key
+      ? (ev.arg ? `${t(ev.key)}: ${ev.arg}` : t(ev.key))
+      : translateBackendStatus(ev.raw || "");
+    li.querySelector(".recent-item-text").textContent = label;
     list.appendChild(li);
   });
 }
 
+function logRecentEvent(keyOrRaw, arg = "") {
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const isKey = Boolean(window.RPC_I18N?.it?.[keyOrRaw] || window.RPC_I18N?.en?.[keyOrRaw]);
+  state.recentEvents.unshift({
+    key: isKey ? keyOrRaw : "",
+    arg,
+    raw: isKey ? "" : keyOrRaw,
+    time: hhmm,
+  });
+  if (state.recentEvents.length > 20) state.recentEvents.length = 20;
+  renderRecentEvents();
+}
+
 const DAYS_IT = ["Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato", "Domenica"];
+const DAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const APP_LOADED_AT = Date.now();
 
 function showToast(msg) {
@@ -168,17 +260,26 @@ function resolveVarsLocally(text) {
   const now = new Date();
   const hh = formatTwo(now.getHours());
   const mm = formatTwo(now.getMinutes());
+  const dd = formatTwo(now.getDate());
+  const mo = formatTwo(now.getMonth() + 1);
+  const yyyy = now.getFullYear();
   const dayIdx = (now.getDay() + 6) % 7;
+  const daysArr = state.language === "en" ? DAYS_EN : DAYS_IT;
+  const localDate = state.language === "en" ? `${mo}/${dd}/${yyyy}` : `${dd}/${mo}/${yyyy}`;
   const uptime = state.rpc?.app_uptime || "0s";
+  const lv = state.liveVars || {};
   return text
     .replaceAll("{time}", `${hh}:${mm}`)
+    .replaceAll("{date}", lv.date || localDate)
     .replaceAll("{uptime}", uptime)
-    .replaceAll("{day}", DAYS_IT[dayIdx]);
+    .replaceAll("{day}", lv.day || daysArr[dayIdx])
+    .replaceAll("{cpu}", lv.cpu || "CPU: ...")
+    .replaceAll("{ram}", lv.ram || "RAM: ...");
 }
 
 function readActivityForm() {
   return {
-    app_name: document.getElementById("app-name").value.trim(),
+    app_name: state.syncedAppName || state.config?.activity?.app_name || "Custom Activity",
     details: document.getElementById("details").value,
     state: document.getElementById("state").value,
     large_image: document.getElementById("large-image").value.trim(),
@@ -201,7 +302,7 @@ function readActivityForm() {
 }
 
 function fillActivityForm(act) {
-  document.getElementById("app-name").value = act.app_name || "";
+  if (act.app_name) state.syncedAppName = act.app_name;
   document.getElementById("details").value = act.details || "";
   document.getElementById("state").value = act.state || "";
   document.getElementById("large-image").value = act.large_image || "";
@@ -226,18 +327,62 @@ function toggleCountdownVisibility() {
   document.getElementById("countdown-wrap").classList.toggle("hidden", mode !== "countdown");
 }
 
-function resolvePreviewImageUrl(key) {
-  if (!key) return null;
-  if (/^https?:\/\//i.test(key)) return key;
+function updateCharCounters() {
+  [
+    ["details", "counter-details"],
+    ["state", "counter-state"],
+  ].forEach(([inputId, counterId]) => {
+    const input = document.getElementById(inputId);
+    const counter = document.getElementById(counterId);
+    if (!input || !counter) return;
+    const len = input.value.length;
+    counter.textContent = `${len} / 128`;
+    counter.classList.toggle("warn", len >= 100 && len < 128);
+    counter.classList.toggle("limit", len >= 128);
+  });
+}
+
+function updateImageUrlStatuses() {
+  [
+    ["large-image", "large-image-status", true],
+    ["small-image", "small-image-status", false],
+  ].forEach(([inputId, statusId, hasFallback]) => {
+    const input = document.getElementById(inputId);
+    const status = document.getElementById(statusId);
+    if (!input || !status) return;
+    const val = input.value.trim();
+    status.classList.remove("ok", "warn", "muted");
+    if (!val) {
+      status.textContent = hasFallback ? t("url_default_logo") : "";
+      status.classList.add("muted");
+    } else if (/^https?:\/\/[^/\s]+\.[^/\s]+/i.test(val)) {
+      status.textContent = t("url_valid");
+      status.classList.add("ok");
+    } else if (/^[A-Za-z0-9_-]{1,256}$/.test(val)) {
+      status.textContent = t("url_asset_key");
+      status.classList.add("muted");
+    } else {
+      status.textContent = t("url_invalid");
+      status.classList.add("warn");
+    }
+  });
+}
+
+function resolvePreviewImageUrl(key, isLarge = false) {
+  if (!key) return isLarge ? (state.defaultLogoUrl || null) : null;
+  if (/^https?:\/\/[^/\s]+/i.test(key)) return key;
   const normalized = key.trim().toLowerCase();
   const match = (state.assets || []).find(
     (a) => a.key.toLowerCase() === normalized || a.filename.toLowerCase() === normalized
   );
-  return match ? match.url : null;
+  if (match) return match.url;
+  return isLarge ? (state.defaultLogoUrl || null) : null;
 }
 
 function updateLivePreview() {
   const act = readActivityForm();
+  updateCharCounters();
+  updateImageUrlStatuses();
   document.getElementById("pv-app-name").textContent = act.app_name || "Custom Activity";
   document.getElementById("pv-details").textContent = resolveVarsLocally(act.details);
   document.getElementById("pv-state").textContent = resolveVarsLocally(act.state);
@@ -246,12 +391,12 @@ function updateLivePreview() {
   const smallWrap = document.getElementById("pv-small-img");
   const imagesWrap = document.getElementById("pv-images-wrap");
 
-  if (!act.large_image && !act.small_image) {
+  const largeUrl = resolvePreviewImageUrl(act.large_image, true);
+  if (!largeUrl && !act.small_image) {
     imagesWrap.classList.add("hidden");
   } else {
     imagesWrap.classList.remove("hidden");
     largeWrap.title = resolveVarsLocally(act.large_text);
-    const largeUrl = resolvePreviewImageUrl(act.large_image);
     if (largeUrl) {
       largeWrap.innerHTML = `<img src="${largeUrl}" alt="" />`;
     } else {
@@ -299,7 +444,7 @@ function updateTimerPreview() {
   if (mode === "none") {
     timerEl.textContent = "";
     if (timerRow) timerRow.classList.add("hidden");
-    if (heroEl) heroEl.textContent = "Spento";
+    if (heroEl) heroEl.textContent = t("timer_off");
     return;
   }
 
@@ -316,7 +461,7 @@ function updateTimerPreview() {
     const d = Math.floor(diff / 86400);
     const h = Math.floor((diff % 86400) / 3600);
     if (heroEl) {
-      heroEl.textContent = d > 0 ? `${d}g ${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}` : hmsFormatted;
+      heroEl.textContent = d > 0 ? `${d}${t("timer_day_unit")} ${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}` : hmsFormatted;
     }
   } else if (mode === "countdown") {
     const endTs = state.rpc?.timer_end_ts || nowSec + (Number(document.getElementById("countdown-minutes").value) || 30) * 60;
@@ -327,7 +472,7 @@ function updateTimerPreview() {
     const formatted = h > 0
       ? `${formatTwo(h)}:${formatTwo(m)}:${formatTwo(s)}`
       : `${formatTwo(m)}:${formatTwo(s)}`;
-    timerEl.textContent = `${formatted} rimanenti`;
+    timerEl.textContent = `${formatted} ${t("timer_remaining")}`;
     if (heroEl) heroEl.textContent = formatted;
   }
 }
@@ -341,30 +486,36 @@ function renderStatus(rpc) {
   badge.classList.remove("status-ok", "status-warn", "status-err");
   if (rpc.paused) {
     badge.classList.add("status-warn");
-    pauseBtn.textContent = "Riprendi";
+    pauseBtn.textContent = t("btn_resume");
   } else if (rpc.connected) {
     badge.classList.add("status-ok");
-    pauseBtn.textContent = "Pausa";
+    pauseBtn.textContent = t("btn_pause");
   } else if (rpc.last_error && rpc.client_id) {
     badge.classList.add("status-err");
-    pauseBtn.textContent = "Pausa";
+    pauseBtn.textContent = t("btn_pause");
   } else {
     badge.classList.add("status-warn");
-    pauseBtn.textContent = "Pausa";
+    pauseBtn.textContent = t("btn_pause");
   }
 
-  text.textContent = rpc.status_message || "Disconnesso";
+  const localizedStatus = translateBackendStatus(rpc.status_message);
+  text.textContent = localizedStatus;
   const summaryPill = document.getElementById("summary-rpc-pill");
   if (summaryPill) {
-    summaryPill.textContent = rpc.paused ? "In pausa" : rpc.connected ? "Connesso" : "In attesa";
+    summaryPill.textContent = rpc.paused
+      ? t("summary_paused")
+      : rpc.connected
+        ? t("summary_connected")
+        : t("summary_waiting");
   }
   const footerStatus = document.getElementById("footer-status");
   if (footerStatus) {
-    footerStatus.textContent = rpc.status_message || "Disconnesso";
+    footerStatus.textContent = localizedStatus;
   }
   if (rpc.status_message && rpc.status_message !== state.lastRpcStatus) {
     state.lastRpcStatus = rpc.status_message;
-    logRecentEvent(rpc.status_message);
+    const evKey = statusToEventKey(rpc.status_message);
+    logRecentEvent(evKey || rpc.status_message);
   }
   renderDiscordProfileUser(rpc.discord_user, rpc.connected);
 }
@@ -377,7 +528,7 @@ function renderDiscordProfileUser(user, connected) {
   if (!nameEl || !handleEl || !avatarEl) return;
 
   if (!connected || !user) {
-    nameEl.textContent = "In attesa di Discord...";
+    nameEl.textContent = t("pv_waiting_discord");
     handleEl.textContent = "@discord";
     avatarEl.innerHTML = '<span>DR</span>';
     if (decoEl) decoEl.classList.add("hidden");
@@ -418,12 +569,12 @@ function updateSummaryCard() {
 
   const persistentEl = document.getElementById("summary-persistent");
   if (persistentEl) {
-    persistentEl.textContent = state.config?.persistent_timer !== false ? "Attivo" : "Spento";
+    persistentEl.textContent = state.config?.persistent_timer !== false ? t("word_active_m") : t("word_off_m");
   }
 
   const rotEl = document.getElementById("summary-rotation");
   if (rotEl) {
-    rotEl.textContent = state.config?.rotation?.enabled ? "Attiva" : "Spenta";
+    rotEl.textContent = state.config?.rotation?.enabled ? t("word_active_f") : t("word_off_f");
   }
 }
 
@@ -443,7 +594,7 @@ function renderPresets() {
     const del = document.createElement("button");
     del.className = "preset-del";
     del.type = "button";
-    del.title = `Elimina ${name}`;
+    del.title = `${t("btn_delete")} ${name}`;
     del.textContent = "×";
     del.addEventListener("click", async (e) => {
       e.stopPropagation();
@@ -452,7 +603,7 @@ function renderPresets() {
         state.presets = res.presets;
         renderPresets();
         renderRotationPresets();
-        showToast(`Preset "${name}" eliminato`);
+        showToast(`${t("toast_preset_deleted")}: "${name}"`);
       }
     });
 
@@ -505,7 +656,7 @@ function addRotationItemRow(item = {}) {
   row.innerHTML = `
     <input type="text" class="rot-details" placeholder="Details" value="${(item.details || "").replaceAll('"', "&quot;")}" />
     <input type="text" class="rot-state" placeholder="State" value="${(item.state || "").replaceAll('"', "&quot;")}" />
-    <button type="button" class="btn btn-danger btn-sm rot-remove">Rimuovi</button>
+    <button type="button" class="btn btn-danger btn-sm rot-remove">${t("remove_btn")}</button>
     <input type="text" class="rot-large" placeholder="Large Image Key" value="${(item.large_image || "").replaceAll('"', "&quot;")}" />
     <input type="text" class="rot-small" placeholder="Small Image Key" value="${(item.small_image || "").replaceAll('"', "&quot;")}" />
   `;
@@ -528,14 +679,14 @@ async function applyPreset(name) {
     renderPresets();
     updateSummaryCard();
     await refreshState();
-    logRecentEvent(`Preset "${name}" attivato`);
-    showToast(`Preset "${name}" attivato`);
+    logRecentEvent("ev_preset_activated", `"${name}"`);
+    showToast(`${t("toast_preset_applied")}: "${name}"`);
   }
 }
 
 function populateGallerySelect(sel, current = "") {
   if (!sel) return;
-  sel.innerHTML = '<option value="">Personalizzata...</option>';
+  sel.innerHTML = `<option value="">${t("option_custom")}</option>`;
   (state.assets || []).forEach((asset) => {
     const opt = document.createElement("option");
     const targetVal = asset.public_url || asset.key;
@@ -560,8 +711,8 @@ function renderAssetsGallery() {
   syncQuickLargeSelect();
 
   if (!state.assets || state.assets.length === 0) {
-    gallery.innerHTML = '<p class="hint">Nessuna immagine in <code>assets_custom/</code>. Caricane una per copiarne facilmente la Key.</p>';
-    if (quickGrid) quickGrid.innerHTML = '<p class="hint">Nessuna immagine.</p>';
+    gallery.innerHTML = `<p class="hint">${t("gallery_empty_full")}</p>`;
+    if (quickGrid) quickGrid.innerHTML = `<p class="hint">${t("gallery_empty_short")}</p>`;
     return;
   }
 
@@ -574,7 +725,7 @@ function renderAssetsGallery() {
       const qBtn = document.createElement("button");
       qBtn.type = "button";
       qBtn.className = `quick-thumb-btn ${isSelected ? "active" : ""}`;
-      qBtn.title = `Usa "${asset.key}" come Large Image`;
+      qBtn.title = `${t("quick_thumb_title_prefix")} "${asset.key}" ${t("quick_thumb_title_suffix")}`;
       qBtn.innerHTML = `<img src="${asset.url}" alt="${asset.key}" />`;
       qBtn.addEventListener("click", () => {
         document.getElementById("large-image").value = targetVal;
@@ -591,7 +742,7 @@ function renderAssetsGallery() {
       <img class="asset-thumb" src="${asset.url}" alt="${asset.filename}" />
       <div class="asset-key" title="${asset.filename}">${asset.key}</div>
       <div class="asset-actions">
-        <button type="button" class="btn btn-secondary btn-copy">Copia</button>
+        <button type="button" class="btn btn-secondary btn-copy">${t("copy_btn")}</button>
         <button type="button" class="btn btn-secondary btn-large">Large</button>
         <button type="button" class="btn btn-secondary btn-small">Small</button>
         <button type="button" class="btn btn-danger btn-del">×</button>
@@ -601,7 +752,7 @@ function renderAssetsGallery() {
     card.querySelector(".btn-copy").addEventListener("click", async () => {
       const val = asset.public_url || asset.key;
       await navigator.clipboard.writeText(val);
-      showToast(asset.public_url ? "URL pubblico copiato" : `Key "${asset.key}" copiata`);
+      showToast(asset.public_url ? t("toast_copied_url") : `${t("toast_copied_key")}: "${asset.key}"`);
     });
     card.querySelector(".btn-large").addEventListener("click", () => {
       document.getElementById("large-image").value = asset.public_url || asset.key;
@@ -639,23 +790,24 @@ function renderProfiles() {
     const card = document.createElement("div");
     card.className = `profile-card ${isActive ? "active" : ""}`;
 
-    const details = prof.activity?.details || prof.activity?.app_name || "Nessun dettaglio";
-    const cid = prof.client_id || "Non impostato";
+    const details = prof.activity?.details || prof.activity?.app_name || t("profile_no_details");
+    const cid = prof.client_id || t("profile_unset");
+    const displayProfName = name === "Profilo Principale" || name === "Default" ? t("profile_main_default") : name;
 
     card.innerHTML = `
       <div class="profile-info">
         <div class="profile-title-row">
           <span class="profile-name"></span>
-          ${isActive ? '<span class="badge-active">Attivo</span>' : ""}
+          ${isActive ? `<span class="badge-active">${t("badge_active")}</span>` : ""}
         </div>
         <div class="profile-meta"></div>
       </div>
       <div class="profile-actions">
-        ${isActive ? "" : '<button type="button" class="btn btn-primary btn-sm btn-use-prof">Attiva</button>'}
-        <button type="button" class="btn btn-danger btn-sm btn-del-prof">Elimina</button>
+        ${isActive ? "" : `<button type="button" class="btn btn-primary btn-sm btn-use-prof">${t("btn_activate")}</button>`}
+        <button type="button" class="btn btn-danger btn-sm btn-del-prof">${t("btn_delete")}</button>
       </div>
     `;
-    card.querySelector(".profile-name").textContent = name;
+    card.querySelector(".profile-name").textContent = displayProfName;
     card.querySelector(".profile-meta").textContent = `ID: ${cid} • ${details}`;
 
     const useBtn = card.querySelector(".btn-use-prof");
@@ -688,6 +840,8 @@ async function refreshState() {
   state.config = data.config;
   state.presets = data.presets;
   state.assets = data.assets || [];
+  state.defaultLogoUrl = data.default_logo_url || "";
+  state.liveVars = data.live_vars || {};
   renderStatus(data.rpc);
 
   const verEl = document.getElementById("app-version-badge");
@@ -702,6 +856,7 @@ async function refreshState() {
   document.getElementById("autostart-toggle").disabled = !data.autostart?.supported;
 
   applyUiTheme(data.config.ui_theme || localStorage.getItem("rpc_ui_theme") || "midnight-oled");
+  applyLanguage(data.config.language || "it");
   applyBannerAppearance();
 
   fillActivityForm(data.config.activity || {});
@@ -713,10 +868,24 @@ async function refreshState() {
   updateSummaryCard();
 }
 
+function getNeededLiveVarsParam() {
+  const act = readActivityForm();
+  const combined = `${act.details} ${act.state} ${act.large_text} ${act.small_text}`;
+  const needed = [];
+  if (combined.includes("{cpu}")) needed.push("cpu");
+  if (combined.includes("{ram}")) needed.push("ram");
+  return needed.join(",");
+}
+
 async function pollStatus() {
+  if (document.hidden) return;
   try {
-    const data = await api("/api/state");
+    const varsParam = getNeededLiveVarsParam();
+    const url = varsParam ? `/api/state?vars=${encodeURIComponent(varsParam)}` : "/api/state";
+    const data = await api(url);
+    state.liveVars = data.live_vars || {};
     renderStatus(data.rpc);
+    if (varsParam) updateLivePreview();
     if (data.config?.rotation?.enabled) {
       state.config.active_preset = data.config.active_preset;
       renderPresets();
@@ -741,22 +910,26 @@ function bindTabs() {
 
 function bindEvents() {
   bindTabs();
-  ["app-name", "details", "state", "large-image", "large-text", "small-image", "small-text", "timer-mode", "countdown-minutes", "btn1-label", "btn1-url", "btn2-label", "btn2-url"]
+  ["details", "state", "large-image", "large-text", "small-image", "small-text", "timer-mode", "countdown-minutes", "btn1-label", "btn1-url", "btn2-label", "btn2-url"]
     .forEach((id) => {
       const el = document.getElementById(id);
+      if (!el) return;
       el.addEventListener("input", updateLivePreview);
       el.addEventListener("change", () => {
         toggleCountdownVisibility();
         updateLivePreview();
       });
-      if (el.tagName === "INPUT") {
+      if (id === "details" || id === "state") {
         el.addEventListener("focus", () => { state.lastFocusedInput = el; });
       }
     });
 
   document.querySelectorAll(".token-btn").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const target = state.lastFocusedInput || document.getElementById("details");
+      const focused = state.lastFocusedInput;
+      const target = (focused && (focused.id === "details" || focused.id === "state"))
+        ? focused
+        : document.getElementById("details");
       const token = btn.dataset.token;
       const start = target.selectionStart ?? target.value.length;
       const end = target.selectionEnd ?? target.value.length;
@@ -770,43 +943,18 @@ function bindEvents() {
     const clientId = document.getElementById("client-id").value.trim();
     const res = await api("/api/client-id", "POST", { client_id: clientId, connect_now: true });
     if (res.app_name) {
-      document.getElementById("app-name").value = res.app_name;
+      state.syncedAppName = res.app_name;
       if (state.config?.activity) state.config.activity.app_name = res.app_name;
       updateLivePreview();
     }
     renderStatus(res.rpc);
-    showToast(res.app_name ? `Client ID salvato (${res.app_name}), connessione avviata` : "Client ID salvato, connessione avviata");
-  });
-
-  const setupModal = document.getElementById("setup-modal");
-  document.getElementById("btn-open-setup")?.addEventListener("click", () => {
-    setupModal?.classList.remove("hidden");
-  });
-  document.getElementById("btn-close-setup")?.addEventListener("click", () => {
-    setupModal?.classList.add("hidden");
-  });
-  document.getElementById("btn-custom-setup")?.addEventListener("click", async () => {
-    const clientId = document.getElementById("setup-client-id").value.trim();
-    if (!clientId || !/^\d+$/.test(clientId)) {
-      showToast("Inserisci un Application ID numerico valido");
-      return;
-    }
-    const res = await api("/api/client-id", "POST", { client_id: clientId, connect_now: true });
-    if (res.app_name) {
-      document.getElementById("app-name").value = res.app_name;
-      if (state.config?.activity) state.config.activity.app_name = res.app_name;
-      updateLivePreview();
-    }
-    renderStatus(res.rpc);
-    document.getElementById("client-id").value = clientId;
-    setupModal?.classList.add("hidden");
-    showToast("Profilo personalizzato connesso");
+    showToast(res.app_name ? `${t("toast_client_saved")} (${res.app_name})` : t("toast_client_saved"));
   });
 
   const applyActivity = async (triggerBtn = null) => {
     const currentClientId = document.getElementById("client-id").value.trim() || state.config?.client_id || "";
     if (!currentClientId) {
-      showToast("Inserisci prima il tuo Application ID nella scheda Sistema");
+      showToast(t("toast_enter_app_id"));
       switchTab("system");
       document.getElementById("client-id")?.focus();
       return;
@@ -822,15 +970,16 @@ function bindEvents() {
     updateSummaryCard();
     if (triggerBtn) {
       const orig = triggerBtn.textContent;
-      triggerBtn.textContent = "✓ Salvato su Discord";
+      triggerBtn.textContent = t("saved_discord_btn");
       triggerBtn.classList.add("btn-saved");
       setTimeout(() => {
         triggerBtn.textContent = orig;
         triggerBtn.classList.remove("btn-saved");
       }, 1600);
     }
-    logRecentEvent("Rich Presence aggiornata");
-    showToast("Rich Presence aggiornata");
+    const eventKey = triggerBtn?.id === "btn-apply-media" ? "ev_images_applied" : "ev_rpc_updated";
+    logRecentEvent(eventKey);
+    showToast(t(eventKey));
   };
 
   document.getElementById("btn-apply").addEventListener("click", (e) => applyActivity(e.currentTarget));
@@ -840,7 +989,7 @@ function bindEvents() {
   document.getElementById("btn-toggle-preset-edit").addEventListener("click", (e) => {
     state.presetEditMode = !state.presetEditMode;
     e.currentTarget.classList.toggle("btn-toggle-active", state.presetEditMode);
-    e.currentTarget.textContent = state.presetEditMode ? "Fine" : "Modifica";
+    e.currentTarget.textContent = state.presetEditMode ? t("done_btn") : t("edit_btn");
     renderPresets();
   });
 
@@ -848,7 +997,8 @@ function bindEvents() {
     const res = await api("/api/timer/reset", "POST");
     if (res.rpc) renderStatus(res.rpc);
     updateTimerPreview();
-    showToast("Timer resettato da zero");
+    logRecentEvent("ev_timer_reset");
+    showToast(t("toast_timer_reset"));
   });
 
   document.getElementById("btn-go-timer").addEventListener("click", () => switchTab("timer"));
@@ -867,7 +1017,8 @@ function bindEvents() {
     const res = await api("/api/timer/reset", "POST");
     if (res.rpc) renderStatus(res.rpc);
     updateTimerPreview();
-    showToast("Timer resettato da zero");
+    logRecentEvent("ev_timer_reset");
+    showToast(t("toast_timer_reset"));
   });
 
   document.getElementById("persistent-timer").addEventListener("change", async (e) => {
@@ -879,7 +1030,7 @@ function bindEvents() {
     state.config.persistent_timer = e.target.checked;
     updateSummaryCard();
     updateLivePreview();
-    showToast(e.target.checked ? "Timer persistente attivato" : "Timer persistente disattivato");
+    showToast(e.target.checked ? t("toast_persistent_on") : t("toast_persistent_off"));
   });
 
   document.getElementById("asset-upload").addEventListener("change", async (e) => {
@@ -896,10 +1047,10 @@ function bindEvents() {
       state.assets = data.assets;
       renderAssetsGallery();
       updateLivePreview();
-      logRecentEvent(`Caricate ${data.saved.length} immagini`);
-      showToast(`Caricate ${data.saved.length} immagini in assets_custom/`);
+      logRecentEvent("ev_assets_uploaded", `${data.saved.length}`);
+      showToast(`${data.saved.length} assets_custom/`);
     } else {
-      showToast(data.error || "Errore durante il caricamento");
+      showToast(data.error || t("toast_upload_err"));
     }
   });
 
@@ -912,7 +1063,7 @@ function bindEvents() {
   document.getElementById("btn-reconnect").addEventListener("click", async () => {
     const res = await api("/api/rpc/reconnect", "POST");
     renderStatus(res.rpc);
-    showToast("Riconnessione richiesta");
+    showToast(t("toast_reconnect_req"));
   });
 
   const createModal = document.getElementById("create-preset-modal");
@@ -948,12 +1099,12 @@ function bindEvents() {
   document.getElementById("btn-submit-create-preset").addEventListener("click", async () => {
     const name = document.getElementById("cp-name").value.trim();
     if (!name) {
-      showToast("Inserisci un nome per il preset");
+      showToast(t("toast_enter_preset_name"));
       document.getElementById("cp-name").focus();
       return;
     }
     const activity = {
-      app_name: document.getElementById("cp-app-name").value.trim(),
+      app_name: document.getElementById("cp-app-name").value.trim() || state.syncedAppName || "RPC Studio",
       details: document.getElementById("cp-details").value,
       state: document.getElementById("cp-state").value,
       large_image: document.getElementById("cp-large-image").value.trim(),
@@ -979,13 +1130,13 @@ function bindEvents() {
       renderRotationPresets();
       closeCreateModal();
       await applyPreset(res.active_preset);
-      showToast(`Preset "${res.active_preset}" creato`);
+      showToast(`${t("toast_preset_created")}: "${res.active_preset}"`);
     }
   });
 
   document.getElementById("btn-save-preset").addEventListener("click", () => {
     const input = document.getElementById("sp-name");
-    input.value = state.config?.active_preset || "Nuovo Preset";
+    input.value = state.config?.active_preset || "New Preset";
     saveModal?.classList.remove("hidden");
     input.focus();
     input.select();
@@ -997,7 +1148,7 @@ function bindEvents() {
   document.getElementById("btn-submit-save-preset").addEventListener("click", async () => {
     const name = document.getElementById("sp-name").value.trim();
     if (!name) {
-      showToast("Inserisci un nome per il preset");
+      showToast(t("toast_enter_preset_name"));
       document.getElementById("sp-name").focus();
       return;
     }
@@ -1009,7 +1160,7 @@ function bindEvents() {
       renderPresets();
       renderRotationPresets();
       closeSaveModal();
-      showToast(`Preset "${res.active_preset}" salvato`);
+      showToast(`${t("toast_preset_saved")}: "${res.active_preset}"`);
     }
   });
 
@@ -1037,17 +1188,17 @@ function bindEvents() {
     if (res.ok) {
       state.config.rotation = payload;
       updateSummaryCard();
-      showToast(payload.enabled ? "Rotazione dinamica attivata" : "Rotazione salvata (disattiva)");
+      showToast(t("toast_rotation_saved"));
     }
   });
 
   document.getElementById("autostart-toggle").addEventListener("change", async (e) => {
     const res = await api("/api/autostart", "POST", { enabled: e.target.checked });
     if (res.ok) {
-      showToast(res.enabled ? "Avvio automatico abilitato" : "Avvio automatico disabilitato");
+      showToast(res.enabled ? t("toast_autostart_on") : t("toast_autostart_off"));
     } else {
       e.target.checked = !e.target.checked;
-      showToast("Impossibile modificare l'avvio automatico");
+      showToast(t("toast_autostart_err"));
     }
   });
 
@@ -1055,7 +1206,152 @@ function bindEvents() {
     const theme = e.target.value;
     applyUiTheme(theme);
     await api("/api/ui-prefs", "POST", { ui_theme: theme });
-    showToast(`Tema "${e.target.options[e.target.selectedIndex].text}" applicato`);
+    showToast(`${t("toast_theme_applied")}: ${e.target.options[e.target.selectedIndex].text}`);
+  });
+
+  document.getElementById("ui-language-select")?.addEventListener("change", async (e) => {
+    const lang = e.target.value;
+    applyLanguage(lang);
+    const res = await api("/api/ui-prefs", "POST", { language: lang });
+    if (res.activity) {
+      if (state.config) state.config.activity = res.activity;
+      fillActivityForm(res.activity);
+    }
+    if (res.rotation) {
+      if (state.config) state.config.rotation = res.rotation;
+      renderRotationUI();
+    }
+    showToast(t("lang_saved"));
+  });
+
+  // Export / Import Preset (Share Code RPC1:... + .json)
+  function encodeShareCode(name, activity) {
+    const jsonStr = JSON.stringify({ name, activity });
+    const bytes = new TextEncoder().encode(jsonStr);
+    let bin = "";
+    bytes.forEach((b) => { bin += String.fromCharCode(b); });
+    const b64 = btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    return `RPC1:${b64}`;
+  }
+
+  function decodeSharePayload(rawText) {
+    const trimmed = rawText.trim();
+    if (!trimmed) return null;
+    try {
+      let jsonStr = trimmed;
+      if (trimmed.startsWith("RPC1:")) {
+        let b64 = trimmed.slice(5).replace(/-/g, "+").replace(/_/g, "/");
+        while (b64.length % 4) b64 += "=";
+        const bin = atob(b64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        jsonStr = new TextDecoder().decode(bytes);
+      }
+      const obj = JSON.parse(jsonStr);
+      if (obj && typeof obj === "object" && obj.activity && typeof obj.activity === "object") {
+        return { name: String(obj.name || "").trim(), activity: obj.activity };
+      }
+      if (obj && typeof obj === "object" && ("details" in obj || "state" in obj || "app_name" in obj)) {
+        return { name: "", activity: obj };
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
+
+  const exportModal = document.getElementById("export-preset-modal");
+  const importModal = document.getElementById("import-preset-modal");
+  const epSelect = document.getElementById("ep-preset-select");
+  const epCode = document.getElementById("ep-share-code");
+
+  function refreshExportModalCode() {
+    if (!epSelect || !epCode) return;
+    const name = epSelect.value;
+    const act = state.presets?.[name] || readActivityForm();
+    epCode.value = encodeShareCode(name || "Preset", act);
+  }
+
+  document.getElementById("btn-export-preset")?.addEventListener("click", () => {
+    if (!epSelect) return;
+    epSelect.innerHTML = "";
+    const names = Object.keys(state.presets || {});
+    const active = state.config?.active_preset;
+    names.forEach((n) => {
+      const opt = document.createElement("option");
+      opt.value = n;
+      opt.textContent = n;
+      if (n === active) opt.selected = true;
+      epSelect.appendChild(opt);
+    });
+    refreshExportModalCode();
+    exportModal?.classList.remove("hidden");
+  });
+
+  epSelect?.addEventListener("change", refreshExportModalCode);
+  document.getElementById("btn-close-export-preset")?.addEventListener("click", () => exportModal?.classList.add("hidden"));
+  document.getElementById("btn-cancel-export-preset")?.addEventListener("click", () => exportModal?.classList.add("hidden"));
+
+  document.getElementById("btn-copy-share-code")?.addEventListener("click", async () => {
+    if (!epCode?.value) return;
+    try {
+      await navigator.clipboard.writeText(epCode.value);
+    } catch {
+      epCode.select();
+      document.execCommand("copy");
+    }
+    showToast(t("code_copied"));
+  });
+
+  document.getElementById("btn-download-preset-json")?.addEventListener("click", () => {
+    const name = epSelect?.value || "preset";
+    const act = state.presets?.[name] || readActivityForm();
+    const blob = new Blob([JSON.stringify({ name, activity: act }, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${name.replace(/[^a-z0-9_-]+/gi, "_")}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  });
+
+  document.getElementById("btn-import-preset")?.addEventListener("click", () => {
+    document.getElementById("ip-name").value = "";
+    document.getElementById("ip-share-code").value = "";
+    document.getElementById("ip-json-file").value = "";
+    importModal?.classList.remove("hidden");
+    document.getElementById("ip-share-code")?.focus();
+  });
+
+  document.getElementById("btn-close-import-preset")?.addEventListener("click", () => importModal?.classList.add("hidden"));
+  document.getElementById("btn-cancel-import-preset")?.addEventListener("click", () => importModal?.classList.add("hidden"));
+
+  document.getElementById("ip-json-file")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    document.getElementById("ip-share-code").value = text;
+    if (!document.getElementById("ip-name").value.trim()) {
+      document.getElementById("ip-name").value = file.name.replace(/\.json$/i, "");
+    }
+  });
+
+  document.getElementById("btn-submit-import-preset")?.addEventListener("click", async () => {
+    const raw = document.getElementById("ip-share-code").value;
+    const parsed = decodeSharePayload(raw);
+    if (!parsed) {
+      showToast(t("import_invalid"));
+      return;
+    }
+    const finalName = document.getElementById("ip-name").value.trim() || parsed.name || "Imported Preset";
+    const res = await api("/api/presets", "POST", { name: finalName, activity: parsed.activity });
+    if (res.ok) {
+      state.presets = res.presets;
+      renderRotationPresets();
+      importModal?.classList.add("hidden");
+      await applyPreset(res.active_preset);
+      showToast(`${t("import_ok")}: "${res.active_preset}"`);
+    }
   });
 
   document.getElementById("btn-sync-discord").addEventListener("click", async () => {
@@ -1064,9 +1360,9 @@ function bindEvents() {
       renderStatus(res.rpc);
     }
     if (res.ok) {
-      logRecentEvent(res.message || "Cosmetici sincronizzati");
+      logRecentEvent("ev_sync_ok");
     }
-    showToast(res.message || (res.ok ? "Profilo sincronizzato" : "Errore sincronizzazione"));
+    showToast(res.ok ? t("toast_sync_ok") : (res.message || t("toast_sync_err")));
   });
 
   const logoutBtn = document.getElementById("btn-logout");
@@ -1080,7 +1376,7 @@ function bindEvents() {
   document.getElementById("btn-save-profile").addEventListener("click", async () => {
     const name = document.getElementById("profile-name-input").value.trim();
     if (!name) {
-      showToast("Inserisci un nome per il profilo");
+      showToast(t("toast_profile_enter_name"));
       return;
     }
     const cid = document.getElementById("profile-client-input").value.trim() || document.getElementById("client-id").value.trim();
@@ -1096,12 +1392,12 @@ function bindEvents() {
       document.getElementById("profile-name-input").value = "";
       document.getElementById("profile-client-input").value = "";
       renderProfiles();
-      showToast(`Profilo "${name}" salvato`);
+      showToast(`${t("toast_profile_saved")}: "${name}"`);
     }
   });
 
   document.getElementById("btn-snapshot-profile").addEventListener("click", async () => {
-    const name = window.prompt("Nome del profilo da salvare:", state.config?.active_profile || "Nuovo Profilo");
+    const name = window.prompt(`${t("profile_name_label")}:`, state.config?.active_profile || "Profile");
     if (!name || !name.trim()) return;
     const res = await api("/api/profiles", "POST", {
       name: name.trim(),
@@ -1113,7 +1409,7 @@ function bindEvents() {
       state.config.profiles = res.profiles;
       state.config.active_profile = res.active_profile;
       renderProfiles();
-      showToast(`Profilo "${res.active_profile}" salvato`);
+      showToast(`${t("toast_profile_saved")}: "${res.active_profile}"`);
     }
   });
 
@@ -1166,16 +1462,16 @@ function bindEvents() {
 
   const openUpdateCheck = async () => {
     const body = document.getElementById("update-body");
-    body.innerHTML = "<p>Controllo aggiornamenti in corso...</p>";
+    body.innerHTML = `<p>${t("checking_updates")}</p>`;
     updateModal.classList.remove("hidden");
     try {
       const res = await api("/api/check-update");
       if (res.update_available) {
         body.innerHTML = `
-          <p>Versione attuale: <strong>v${res.current_version}</strong></p>
-          <p>Nuova versione disponibile: <strong>v${res.latest_version}</strong></p>
+          <p>${t("current_version_label")} <strong>v${res.current_version}</strong></p>
+          <p>${t("latest_version_label")} <strong>v${res.latest_version}</strong></p>
           ${res.notes ? `<div class="update-notes"></div>` : ""}
-          ${res.download_url ? `<button id="btn-install-update" class="btn btn-primary" type="button">Aggiorna Ora</button>` : ""}
+          ${res.download_url ? `<button id="btn-install-update" class="btn btn-primary" type="button">${t("update_now_btn")}</button>` : ""}
         `;
         const notesEl = body.querySelector(".update-notes");
         if (notesEl) notesEl.textContent = res.notes;
@@ -1185,12 +1481,12 @@ function bindEvents() {
         }
       } else {
         body.innerHTML = `
-          <p>Versione attuale: <strong>v${res.current_version}</strong></p>
-          <p>${res.message || "Stai già usando l'ultima versione disponibile."}</p>
+          <p>${t("current_version_label")} <strong>v${res.current_version}</strong></p>
+          <p>${t("up_to_date_fallback")}</p>
         `;
       }
     } catch {
-      body.innerHTML = "<p>Impossibile verificare gli aggiornamenti in questo momento.</p>";
+      body.innerHTML = `<p>${t("update_check_error")}</p>`;
     }
   };
   document.getElementById("btn-check-update").addEventListener("click", openUpdateCheck);
@@ -1204,6 +1500,9 @@ document.addEventListener("DOMContentLoaded", async () => {
   }
   bindEvents();
   await refreshState();
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) pollStatus();
+  });
   setInterval(updateTimerPreview, 1000);
   setInterval(pollStatus, 5000);
 });

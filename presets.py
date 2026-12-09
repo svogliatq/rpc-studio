@@ -4,30 +4,27 @@ import threading
 import time
 from typing import Any, Callable, Dict, List
 
-from config import PRESETS_PATH
+from config import DEFAULT_RPC_LOGO_URL, PRESETS_PATH
 
 DEFAULT_PRESETS: Dict[str, Dict[str, Any]] = {
     "Chill": {
-        "app_name": "Chill Session",
-        "details": "Ascoltando musica lo-fi",
-        "state": "In relax • {time}",
-        "large_image": "",
-        "large_text": "",
+        "app_name": "RPC Studio",
+        "details": "listening & taking it easy ♪",
+        "state": "{cpu} • {ram}",
+        "large_image": DEFAULT_RPC_LOGO_URL,
+        "large_text": "RPC Studio",
         "small_image": "",
         "small_text": "",
         "timer_mode": "elapsed",
         "countdown_minutes": 30,
-        "buttons": [
-            {"label": "Playlist Lo-Fi", "url": "https://open.spotify.com"},
-            {"label": "", "url": ""},
-        ],
+        "buttons": [],
     },
     "Night Mode": {
-        "app_name": "Night Owl",
-        "details": "Sessione notturna 🌙",
+        "app_name": "RPC Studio",
+        "details": "ᶻ 𝗓 𐰁 late night vibes ♡",
         "state": "{day} • {time}",
-        "large_image": "",
-        "large_text": "",
+        "large_image": DEFAULT_RPC_LOGO_URL,
+        "large_text": "RPC Studio",
         "small_image": "",
         "small_text": "",
         "timer_mode": "elapsed",
@@ -35,30 +32,57 @@ DEFAULT_PRESETS: Dict[str, Dict[str, Any]] = {
         "buttons": [],
     },
     "AFK": {
-        "app_name": "Away From Keyboard",
-        "details": "Momentaneamente assente",
-        "state": "Torno tra poco • {time}",
-        "large_image": "",
-        "large_text": "",
+        "app_name": "RPC Studio",
+        "details": "stepping away for a bit ✧",
+        "state": "back soon • {time}",
+        "large_image": DEFAULT_RPC_LOGO_URL,
+        "large_text": "RPC Studio",
         "small_image": "",
         "small_text": "",
         "timer_mode": "countdown",
         "countdown_minutes": 15,
         "buttons": [],
     },
-    "Custom": {
-        "app_name": "Custom Activity",
-        "details": "Personalizza questo testo",
-        "state": "Oggi è {day} ({time})",
-        "large_image": "",
-        "large_text": "",
-        "small_image": "",
-        "small_text": "",
-        "timer_mode": "none",
-        "countdown_minutes": 30,
-        "buttons": [],
+}
+
+
+LEGACY_DEFAULT_DETAILS: Dict[str, str] = {
+    "Chill": "Ascoltando musica lo-fi",
+    "Night Mode": "Sessione notturna 🌙",
+    "AFK": "Momentaneamente assente",
+}
+
+LOCALIZED_DEFAULT_PRESETS: Dict[str, Dict[str, Dict[str, str]]] = {
+    "Chill": {
+        "en": {"details": "listening & taking it easy ♪", "state": "{cpu} • {ram}"},
+        "it": {"details": "in relax ascoltando musica ♪", "state": "{cpu} • {ram}"},
+    },
+    "Night Mode": {
+        "en": {"details": "ᶻ 𝗓 𐰁 late night vibes ♡", "state": "{day} • {time}"},
+        "it": {"details": "ᶻ 𝗓 𐰁 atmosfera notturna ♡", "state": "{day} • {time}"},
+    },
+    "AFK": {
+        "en": {"details": "stepping away for a bit ✧", "state": "back soon • {time}"},
+        "it": {"details": "momentaneamente assente ✧", "state": "torno tra poco • {time}"},
     },
 }
+
+
+def localize_preset_activity(name: str, activity: Dict[str, Any], language: str) -> Dict[str, Any]:
+    """Adatta details/state dei 3 preset di default alla lingua attiva se non personalizzati."""
+    result = dict(activity)
+    variants = LOCALIZED_DEFAULT_PRESETS.get(name)
+    if not variants:
+        return result
+    lang = "en" if str(language).lower() == "en" else "it"
+    cur_details = str(result.get("details", "")).strip()
+    cur_state = str(result.get("state", "")).strip()
+    known_details = {v["details"] for v in variants.values()}
+    known_states = {v["state"] for v in variants.values()}
+    if cur_details in known_details and cur_state in known_states:
+        result["details"] = variants[lang]["details"]
+        result["state"] = variants[lang]["state"]
+    return result
 
 
 class PresetStore:
@@ -68,6 +92,30 @@ class PresetStore:
         self._lock = threading.RLock()
         if not PRESETS_PATH.exists():
             self.save_all(DEFAULT_PRESETS)
+        else:
+            self._migrate_legacy_defaults()
+
+    def _migrate_legacy_defaults(self) -> None:
+        """Aggiorna i vecchi preset di default non personalizzati preservando quelli dell'utente."""
+        presets = self.load_all()
+        changed = False
+        for name, legacy_details in LEGACY_DEFAULT_DETAILS.items():
+            if (
+                name in presets
+                and isinstance(presets[name], dict)
+                and str(presets[name].get("details", "")).strip() == legacy_details
+            ):
+                presets[name] = copy.deepcopy(DEFAULT_PRESETS[name])
+                changed = True
+        if (
+            "Custom" in presets
+            and isinstance(presets["Custom"], dict)
+            and str(presets["Custom"].get("details", "")).strip() == "Personalizza questo testo"
+        ):
+            del presets["Custom"]
+            changed = True
+        if changed:
+            self.save_all(presets)
 
     def load_all(self) -> Dict[str, Dict[str, Any]]:
         with self._lock:

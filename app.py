@@ -24,15 +24,17 @@ from config import (
     ASSETS_DIR,
     BASE_DIR,
     BUNDLE_DIR,
+    DEFAULT_RPC_LOGO_URL,
     get_dashboard_pin,
     is_autostart_enabled,
     is_windows,
     load_config,
+    localize_rotation_items,
     save_config,
     set_autostart,
 )
-from presets import PresetStore, RotationManager
-from rpc_manager import RPCManager
+from presets import PresetStore, RotationManager, localize_preset_activity
+from rpc_manager import RPCManager, get_live_system_vars
 from tray import TrayController
 
 ALLOWED_IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -210,9 +212,19 @@ def index():
 
 @app.route("/api/state", methods=["GET"])
 def api_get_state():
+    vars_param = request.args.get("vars", "").strip()
+    needed_vars = {v.strip() for v in vars_param.split(",") if v.strip() in {"date", "day", "cpu", "ram"}}
     with config_lock:
+        act = app_config.get("activity") or {}
+        combined = " ".join(str(act.get(k, "")) for k in ("details", "state", "large_text", "small_text"))
+        for tok, key in (("{cpu}", "cpu"), ("{ram}", "ram")):
+            if tok in combined:
+                needed_vars.add(key)
+        live_vars = get_live_system_vars(needed_vars, language=app_config.get("language", "it")) if needed_vars else {}
         return jsonify({
             "app_version": APP_VERSION,
+            "default_logo_url": DEFAULT_RPC_LOGO_URL,
+            "live_vars": live_vars,
             "config": app_config,
             "rpc": rpc_manager.get_status(),
             "preview": rpc_manager.render_preview(),
@@ -385,8 +397,10 @@ def api_apply_preset():
     if name not in presets:
         return jsonify({"ok": False, "error": "Preset non trovato"}), 404
 
-    activity = dict(presets[name])
+    raw_activity = dict(presets[name])
     with config_lock:
+        lang = app_config.get("language", "it")
+        activity = localize_preset_activity(name, raw_activity, lang)
         app_config["activity"] = activity
         app_config["active_preset"] = name
         save_config(app_config)
@@ -688,9 +702,28 @@ def api_sync_discord_user():
 @app.route("/api/ui-prefs", methods=["POST"])
 def api_ui_prefs():
     data = request.get_json(silent=True) or {}
+    updated_activity = None
+    updated_rotation = None
     with config_lock:
         if "ui_theme" in data:
             app_config["ui_theme"] = str(data["ui_theme"]).strip() or "midnight-oled"
+        if "language" in data:
+            lang = str(data["language"]).strip().lower()
+            app_config["language"] = "it" if lang == "it" else "en"
+            rpc_manager.set_language(app_config["language"])
+            active_name = str(app_config.get("active_preset", ""))
+            cur_act = dict(app_config.get("activity") or {})
+            localized_act = localize_preset_activity(active_name, cur_act, app_config["language"])
+            if localized_act != cur_act:
+                app_config["activity"] = localized_act
+                updated_activity = localized_act
+            rot = dict(app_config.get("rotation") or {})
+            if "items" in rot:
+                new_items = localize_rotation_items(rot["items"], app_config["language"])
+                if new_items != rot["items"]:
+                    rot["items"] = new_items
+                    app_config["rotation"] = rot
+                    updated_rotation = rot
         if "banner_color" in data:
             app_config["banner_color"] = str(data["banner_color"]).strip() or "#5865f2"
         if "custom_banner_url" in data:
@@ -710,9 +743,14 @@ def api_ui_prefs():
         if "profile_effect_url" in data:
             app_config["profile_effect_url"] = str(data["profile_effect_url"]).strip()
         save_config(app_config)
-    return jsonify({
+    if updated_activity is not None:
+        rpc_manager.update_activity(updated_activity, reset_timer=False)
+    if updated_rotation is not None:
+        rotation_manager.update_config(updated_rotation)
+    resp = {
         "ok": True,
         "ui_theme": app_config.get("ui_theme", "midnight-oled"),
+        "language": app_config.get("language", "en"),
         "banner_color": app_config.get("banner_color", "#5865f2"),
         "custom_banner_url": app_config.get("custom_banner_url", ""),
         "custom_decoration_url": app_config.get("custom_decoration_url", ""),
@@ -722,7 +760,12 @@ def api_ui_prefs():
         "preview_custom_status": app_config.get("preview_custom_status", ""),
         "profile_effect_preset": app_config.get("profile_effect_preset", "none"),
         "profile_effect_url": app_config.get("profile_effect_url", ""),
-    })
+    }
+    if updated_activity is not None:
+        resp["activity"] = updated_activity
+    if updated_rotation is not None:
+        resp["rotation"] = updated_rotation
+    return jsonify(resp)
 
 
 @app.route("/api/autostart", methods=["GET", "POST"])

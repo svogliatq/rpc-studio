@@ -1,4 +1,6 @@
+import ctypes
 import json
+import locale
 import os
 import sys
 from pathlib import Path
@@ -6,8 +8,21 @@ from typing import Any, Dict
 
 from dotenv import load_dotenv, set_key
 
-APP_VERSION = "1.0.4"
+APP_VERSION = "1.0.5"
 DEFAULT_UPDATE_MANIFEST_URL = "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/version.json"
+DEFAULT_RPC_LOGO_URL = "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/static/icons/icon-512.png"
+
+
+def detect_system_language() -> str:
+    """Rileva la lingua di sistema ('it' se italiano, altrimenti 'en')."""
+    try:
+        if os.name == "nt":
+            lang_id = ctypes.windll.kernel32.GetUserDefaultUILanguage()
+            return "it" if (lang_id & 0xFF) == 0x10 else "en"
+        loc = (locale.getlocale()[0] or "").lower()
+        return "it" if loc.startswith("it") else "en"
+    except Exception:
+        return "en"
 
 
 def get_data_dir() -> Path:
@@ -47,22 +62,23 @@ DEFAULT_CONFIG: Dict[str, Any] = {
     "start_timestamp": None,
     "active_preset": "Chill",
     "active_profile": "Default",
+    "language": detect_system_language(),
     "update_manifest_url": DEFAULT_UPDATE_MANIFEST_URL,
     "ui_theme": "midnight-oled",
     "banner_color": "#5865f2",
     "profiles": {},
     "activity": {
-        "app_name": "Chill Session",
-        "details": "Ascoltando musica lo-fi",
-        "state": "In relax • {time}",
-        "large_image": "",
-        "large_text": "",
+        "app_name": "RPC Studio",
+        "details": "listening & taking it easy ♪",
+        "state": "{cpu} • {ram}",
+        "large_image": DEFAULT_RPC_LOGO_URL,
+        "large_text": "RPC Studio",
         "small_image": "",
         "small_text": "",
         "timer_mode": "elapsed",
         "countdown_minutes": 30,
         "buttons": [
-            {"label": "Playlist Lo-Fi", "url": "https://open.spotify.com"},
+            {"label": "", "url": ""},
             {"label": "", "url": ""},
         ],
     },
@@ -91,6 +107,48 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         ],
     },
 }
+
+
+LEGACY_ROTATION_DEAD_KEYS = {"chill_cover", "status_online", "afk_cover", "status_idle", "night_cover", "moon_icon"}
+
+LOCALIZED_DEFAULT_ROTATION_ITEMS = [
+    {
+        "it": {"details": "Esplorando nuovi progetti", "state": "Uptime: {uptime} • {day}"},
+        "en": {"details": "Exploring new projects", "state": "Uptime: {uptime} • {day}"},
+    },
+    {
+        "it": {"details": "Pausa caffè ☕", "state": "Torno subito • {time}"},
+        "en": {"details": "Coffee break ☕", "state": "Be right back • {time}"},
+    },
+]
+
+
+def localize_rotation_items(items: Any, language: str) -> Any:
+    """Traduce le righe di default della rotazione dinamica alla lingua attiva e pulisce le vecchie chiavi fittizie."""
+    if not isinstance(items, list):
+        return items
+    lang = "en" if str(language).lower() == "en" else "it"
+    updated = []
+    for item in items:
+        if not isinstance(item, dict):
+            updated.append(item)
+            continue
+        row = dict(item)
+        if str(row.get("large_image", "")).strip() in LEGACY_ROTATION_DEAD_KEYS:
+            row["large_image"] = ""
+        if str(row.get("small_image", "")).strip() in LEGACY_ROTATION_DEAD_KEYS:
+            row["small_image"] = ""
+        cur_d = str(row.get("details", "")).strip()
+        cur_s = str(row.get("state", "")).strip()
+        for pair in LOCALIZED_DEFAULT_ROTATION_ITEMS:
+            known_d = {v["details"] for v in pair.values()}
+            known_s = {v["state"] for v in pair.values()}
+            if cur_d in known_d and cur_s in known_s:
+                row["details"] = pair[lang]["details"]
+                row["state"] = pair[lang]["state"]
+                break
+        updated.append(row)
+    return updated
 
 
 def load_env() -> None:
@@ -147,6 +205,17 @@ def load_config() -> Dict[str, Any]:
                 "activity": dict(config.get("activity", {})),
             }
         }
+
+    if isinstance(config.get("rotation"), dict) and "items" in config["rotation"]:
+        orig_items = config["rotation"]["items"]
+        new_items = localize_rotation_items(orig_items, config.get("language", "it"))
+        if new_items != orig_items:
+            config["rotation"]["items"] = new_items
+            if CONFIG_PATH.exists():
+                try:
+                    save_config(config)
+                except OSError:
+                    pass
 
     return config
 

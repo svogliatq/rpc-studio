@@ -1,68 +1,38 @@
 {
   "Chill": {
-    "app_name": "Chill Session",
-    "details": "Ascoltando musica lo-fi",
-    "state": "In relax • {time}",
-    "large_image": "",
-    "large_text": "",
+    "app_name": "RPC Studio",
+    "details": "listening & taking it easy ♪",
+    "state": "{cpu} • {ram}",
+    "large_image": "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/static/icons/icon-512.png",
+    "large_text": "RPC Studio",
     "small_image": "",
     "small_text": "",
     "timer_mode": "elapsed",
     "countdown_minutes": 30,
-    "buttons": [
-      {
-        "label": "Playlist Lo-Fi",
-        "url": "https://open.spotify.com"
-      },
-      {
-        "label": "",
-        "url": ""
-      }
-    ]
+    "buttons": []
   },
   "Night Mode": {
-    "app_name": "Night Owl",
-    "details": "Sessione notturna 🌙",
+    "app_name": "RPC Studio",
+    "details": "ᶻ 𝗓 𐰁 late night vibes ♡",
     "state": "{day} • {time}",
-    "large_image": "",
-    "large_text": "",
+    "large_image": "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/static/icons/icon-512.png",
+    "large_text": "RPC Studio",
     "small_image": "",
     "small_text": "",
     "timer_mode": "elapsed",
     "countdown_minutes": 60,
-    "buttons": [
-      {
-        "label": "GitHub",
-        "url": "https://github.com"
-      },
-      {
-        "label": "",
-        "url": ""
-      }
-    ]
+    "buttons": []
   },
   "AFK": {
-    "app_name": "Away From Keyboard",
-    "details": "Momentaneamente assente",
-    "state": "Torno tra poco • {time}",
-    "large_image": "",
-    "large_text": "",
+    "app_name": "RPC Studio",
+    "details": "stepping away for a bit ✧",
+    "state": "back soon • {time}",
+    "large_image": "https://raw.githubusercontent.com/svogliatq/rpc-studio/main/static/icons/icon-512.png",
+    "large_text": "RPC Studio",
     "small_image": "",
     "small_text": "",
     "timer_mode": "countdown",
     "countdown_minutes": 15,
-    "buttons": []
-  },
-  "Custom": {
-    "app_name": "Custom Activity",
-    "details": "Personalizza questo testo",
-    "state": "Oggi è {day} ({time})",
-    "large_image": "",
-    "large_text": "",
-    "small_image": "",
-    "small_text": "",
-    "timer_mode": "none",
-    "countdown_minutes": 30,
     "buttons": []
   }
 }

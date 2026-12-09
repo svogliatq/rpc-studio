@@ -1,6 +1,6 @@
 ; Inno Setup Script per RPC Studio
 #define MyAppName "RPC Studio"
-#define MyAppVersion "1.0.4"
+#define MyAppVersion "1.0.5"
 #define MyAppExeName "RPC Studio.exe"
 
 [Setup]

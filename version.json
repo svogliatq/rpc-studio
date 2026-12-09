@@ -1,5 +1,5 @@
 {
-  "version": "1.0.4",
+  "version": "1.0.5",
   "download_url": "https://github.com/svogliatq/rpc-studio/releases/latest/download/RPC-Studio-Setup.exe",
-  "notes": "Nuovo pulsante + Crea per configurare preset da zero tramite modale integrata, modale rapida + Salva, configurazione iniziale pulita con guida all'Application ID e miglioramenti di stabilità."
+  "notes": "Logo ufficiale di fallback su Discord, supporto bilingue completo IT/EN, variabili dinamiche ({date}, {cpu}, {ram}), Import/Export preset con Share Code RPC1 e file .json, 3 preset essenziali e ottimizzazioni di prestazioni."
 }
